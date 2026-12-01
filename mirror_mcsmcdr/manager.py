@@ -123,8 +123,8 @@ class MirrorManager:
         # Only replaced while holding the sync workflow.
         self._runtime: Optional[MirrorRuntime] = None
         self._available = False
-        # the start whose outcome is awaited; an older wait stops reporting
-        self._latest_start = 0
+        # the start, stop or kill whose outcome is awaited; an older wait stops reporting
+        self._latest_action = 0
         self._unloaded = False
         # an adoption and the unload exclude each other, so that nothing is written into the record after the unload
         self._adopt_lock = Lock()
@@ -491,19 +491,16 @@ class MirrorManager:
     def _start(self, runtime: MirrorRuntime, source: CommandSource) -> bool:
         if not self._execute(runtime, source, Action.START):
             return False
-        self._latest_start += 1
-        self._await_ready(runtime, source, self._latest_start)
+        self._await_ready(runtime, source, self._next_awaited())
         return True
 
-    @new_thread(f"{TITLE}-start")
-    def _await_ready(self, runtime: MirrorRuntime, source: CommandSource, start: int) -> None:
-        """
-        Tell everyone whether the start ``start`` brought the mirror up; nothing if a newer start, the unload,
-        or a reload or disable that retired ``runtime`` came first.
-        """
-        def superseded() -> bool:
-            return self._unloaded or self._latest_start != start or self._active_runtime() is not runtime
+    def _next_awaited(self) -> int:
+        """Make the action just carried out the one whose outcome is reported."""
+        self._latest_action += 1
+        return self._latest_action
 
+    @new_thread(f"{TITLE}-start")
+    def _await_ready(self, runtime: MirrorRuntime, source: CommandSource, ticket: int) -> None:
         def failed(snapshot: StatusSnapshot) -> bool:
             # A panel may still report the mirror stopped right after it was asked to start,
             # and reports it unknown while the instance is busy
@@ -511,23 +508,49 @@ class MirrorManager:
                 return bool(snapshot.anomalies)
             return snapshot.state in (ServerState.STOPPED, ServerState.UNKNOWN) or bool(snapshot.anomalies)
 
-        action = runtime.config.command.action
+        timeout = runtime.config.command.action.start.timeout
+        self._await_state(runtime, source, ticket, ServerState.RUNNING, timeout, failed, "command.start.ready", "command.start.not_ready")
+
+    @new_thread(f"{TITLE}-stop")
+    def _await_stopped(self, runtime: MirrorRuntime, source: CommandSource, ticket: int, action: Action) -> None:
+        def failed(snapshot: StatusSnapshot) -> bool:
+            # A listener the plugin did not start does not go away by waiting; a panel reports the instance unknown
+            # while it is busy, which it is only for a while. A kill passes through odd states on its way, as when
+            # the MCDR is gone before its server: only the timeout tells it did not get through
+            return action is Action.STOP and snapshot.state is ServerState.UNKNOWN and snapshot.evidence.panel_state is None
+
+        timeout = runtime.config.command.action.stop.timeout
+        self._await_state(runtime, source, ticket, ServerState.STOPPED, timeout, failed, "command.stop.stopped", "command.stop.not_stopped")
+
+    def _await_state(
+        self, runtime: MirrorRuntime, source: CommandSource, ticket: int, state: ServerState, timeout: float,
+        failed: Callable[[StatusSnapshot], bool], reached_key: str, missed_key: str,
+    ) -> None:
+        """
+        Tell everyone whether the action ``ticket`` brought the mirror to ``state``; the sender alone gets the details
+        of a miss. Nothing is told if a newer action, the unload, or a reload or disable that retired ``runtime`` came first.
+
+        :param failed: tells a status that waiting longer would not change
+        """
+        def superseded() -> bool:
+            return self._unloaded or self._latest_action != ticket or self._active_runtime() is not runtime
+
         with self._report_api_error(source):
             waited = runtime.controller.wait_until(
-                lambda snapshot: snapshot.is_exactly(ServerState.RUNNING),
-                timeout=action.start.timeout,
-                interval=action.check_status_interval,
+                lambda snapshot: snapshot.is_exactly(state),
+                timeout=timeout,
+                interval=runtime.config.command.action.check_status_interval,
                 give_up=failed,
                 cancelled=superseded,
             )
             if superseded():
                 return
             if waited.end is WaitEnd.REACHED:
-                prompt = self.rtr("command.start.ready", title=False).to_legacy_text()
+                prompt = self.rtr(reached_key, title=False).to_legacy_text()
                 self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
                 return
             status = self.rtr(status_key(waited.snapshot), title=False).to_legacy_text()
-            self.server.broadcast(self.rtr("command.start.not_ready", status=status))
+            self.server.broadcast(self.rtr(missed_key, status=status))
             for line in detail_lines(self.rtr, waited.snapshot):
                 source.reply(line)
 
@@ -633,7 +656,7 @@ class MirrorManager:
         self.server.broadcast(self.rtr(f"command.recover.auto.{'adopted' if adopted else 'found'}"))
 
     def stop(self, source: CommandSource, context: CommandContext) -> None:
-        self._run_command("stop", source, lambda runtime: self._execute(runtime, source, Action.STOP), checked=Action.STOP)
+        self._run_command("stop", source, lambda runtime: self._stop(runtime, source, Action.STOP), checked=Action.STOP)
 
     def kill(self, source: CommandSource, context: CommandContext, force: bool = False) -> None:
         action = Action.FORCEKILL if force else Action.KILL
@@ -642,10 +665,15 @@ class MirrorManager:
         self._run_command(
             "kill",
             source,
-            lambda runtime: self._execute(runtime, source, action, listed[0] if listed else None),
+            lambda runtime: self._stop(runtime, source, action, listed[0] if listed else None),
             confirm_if=(lambda runtime: self._review_forcekill(runtime, source, listed)) if force else None,
             checked=action,
         )
+
+    def _stop(self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None) -> None:
+        """Stop or kill the mirror, then tell everyone once it has stopped."""
+        if self._execute(runtime, source, action, listed):
+            self._await_stopped(runtime, source, self._next_awaited(), action)
 
     def _review_forcekill(self, runtime: MirrorRuntime, source: CommandSource, listed: list[frozenset[ProcessIdentity]]) -> Optional[bool]:
         """

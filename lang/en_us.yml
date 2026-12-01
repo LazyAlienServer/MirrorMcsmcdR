@@ -209,6 +209,8 @@ mirror_mcsmcdr:
 
     stop:
       success: is stopping
+      stopped: has stopped
+      not_stopped: "§cStop not completed / §b{server_name} §f{status}"
       fail:
         unsupported: The current config does not support the §7stop§f command; configure §7'mcsm'§f or §7'terminal'
       hint:
