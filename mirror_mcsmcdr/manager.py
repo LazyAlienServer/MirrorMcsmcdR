@@ -229,9 +229,10 @@ class MirrorManager:
                 self.server.broadcast(self.rtr("manager.reload.fail.syncing"))
                 return False
             previous = self._runtime
-            # a new runtime would no longer know that it has to wait for this start
-            if previous is not None and previous.controller.is_starting():
-                self.server.broadcast(self.rtr("manager.reload.fail.starting"))
+            # a new runtime would no longer know that it has to wait for this start or stop
+            settling = previous.controller.settling() if previous is not None else None
+            if settling is not None:
+                self.server.broadcast(self.rtr(f"manager.reload.fail.{settling.value}"))
                 return False
             if not self._apply_config(config):
                 return False

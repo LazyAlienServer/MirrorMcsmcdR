@@ -259,13 +259,14 @@ class ServerController:
             if cancelled():
                 return WaitResult(WaitEnd.CANCELLED, snapshot)
 
-    def is_starting(self) -> bool:
-        """Whether a start issued through this controller is still settling."""
+    def settling(self) -> Optional[ServerState]:
+        """The state a start or stop issued through this controller is still settling in: starting or stopping; None if none is."""
         intent = self._intent
-        if intent is None or intent.action is not Action.START:
-            return False
+        if intent is None:
+            return None
+        pending = self._PENDING_STATES[intent.action]
         try:
-            return self.status().state is ServerState.STARTING
+            return pending if self.status().state is pending else None
         except Exception:
             # an unreachable backend must not block the reload of the config that would fix it
-            return False
+            return None
