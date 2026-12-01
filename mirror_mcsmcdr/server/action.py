@@ -47,6 +47,8 @@ class ActionResult:
         TARGETS_CHANGED = "targets_changed"
         # the console did not take the input, although the status still allows the action
         CONSOLE_INPUT_FAILED = "console_input_failed"
+        # a retried stop was refused: the processes are on their way out already
+        ALREADY_STOPPING = "already_stopping"
 
     action: Action
     snapshot: StatusSnapshot

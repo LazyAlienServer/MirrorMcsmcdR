@@ -143,6 +143,8 @@ class MirrorManager:
         builder.command(f"{command_prefix} status", self.status)
         builder.command(f"{command_prefix} start", self.start)
         builder.command(f"{command_prefix} stop", self.stop)
+        builder.literal("-r", lambda _: Literal(("-r", "--retry")))
+        builder.command(f"{command_prefix} stop -r", lambda source, context: self.stop(source, context, retry=True))
         builder.command(f"{command_prefix} kill", self.kill)
         builder.literal("-f", lambda _: Literal(("-f", "--force")))
         builder.command(f"{command_prefix} kill -f", lambda source, context: self.kill(source, context, force=True))
@@ -285,6 +287,7 @@ class MirrorManager:
         confirmable: bool = True,
         confirm_if: Optional[Callable[[MirrorRuntime], Optional[bool]]] = None,
         checked: Optional[Action] = None,
+        retry: bool = False,
     ) -> None:
         """
         Run ``action`` if the manager is available and the source is permitted.
@@ -297,6 +300,7 @@ class MirrorManager:
         :param checked: the server action ``action`` carries out. It is checked against the status before
             ``confirm_if`` and before parking, so that nobody confirms what would be refused; it also names the
             confirmation prompt
+        :param retry: ``checked`` is a stop sent again, and is checked as such
         """
         runtime = self._active_runtime()
         if runtime is None:
@@ -314,7 +318,7 @@ class MirrorManager:
         action_config = runtime.config.command.action
         # input and log have no action config: they are never confirmed
         must_confirm = confirmable and action_config.requires_confirm(command)
-        if checked is not None and (must_confirm or (confirmable and confirm_if is not None)) and not self._precheck(runtime, source, command, checked):
+        if checked is not None and (must_confirm or (confirmable and confirm_if is not None)) and not self._precheck(runtime, source, command, checked, retry):
             return
         if confirmable and confirm_if is not None:
             forced = confirm_if(runtime)
@@ -335,10 +339,10 @@ class MirrorManager:
             return
         action(runtime)
 
-    def _precheck(self, runtime: MirrorRuntime, source: CommandSource, command: str, action: Action) -> bool:
+    def _precheck(self, runtime: MirrorRuntime, source: CommandSource, command: str, action: Action, retry: bool) -> bool:
         """Whether the status allows ``action`` now; if not, tell ``source`` why, as the run itself would."""
         with self._report_api_error(source):
-            result = runtime.controller.check(action)
+            result = runtime.controller.check(action, retry)
             if result.accepted:
                 return True
             for line in rejection_lines(self.rtr, command, result):
@@ -360,11 +364,13 @@ class MirrorManager:
             source.reply(rtr("error.unknown"))
             raise
 
-    def _execute(self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None) -> bool:
+    def _execute(
+        self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
+    ) -> bool:
         # forcing is a flag of the kill command, not a command of its own
         command = "kill" if action is Action.FORCEKILL else action.value
         with self._report_api_error(source):
-            result = runtime.controller.execute(action, listed)
+            result = runtime.controller.execute(action, listed, retry)
             if result.accepted:
                 self.server.broadcast(self.rtr("command._execute.success", prompt=self.rtr(f"command.{command}.success", title=False).to_legacy_text()))
                 return True
@@ -655,8 +661,8 @@ class MirrorManager:
             self.server.logger.warning(self.rtr("command.recover.no_console", title=False))
         self.server.broadcast(self.rtr(f"command.recover.auto.{'adopted' if adopted else 'found'}"))
 
-    def stop(self, source: CommandSource, context: CommandContext) -> None:
-        self._run_command("stop", source, lambda runtime: self._stop(runtime, source, Action.STOP), checked=Action.STOP)
+    def stop(self, source: CommandSource, context: CommandContext, retry: bool = False) -> None:
+        self._run_command("stop", source, lambda runtime: self._stop(runtime, source, Action.STOP, retry=retry), checked=Action.STOP, retry=retry)
 
     def kill(self, source: CommandSource, context: CommandContext, force: bool = False) -> None:
         action = Action.FORCEKILL if force else Action.KILL
@@ -670,9 +676,11 @@ class MirrorManager:
             checked=action,
         )
 
-    def _stop(self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None) -> None:
+    def _stop(
+        self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
+    ) -> None:
         """Stop or kill the mirror, then tell everyone once it has stopped."""
-        if self._execute(runtime, source, action, listed):
+        if self._execute(runtime, source, action, listed, retry):
             self._await_stopped(runtime, source, self._next_awaited(), action)
 
     def _review_forcekill(self, runtime: MirrorRuntime, source: CommandSource, listed: list[frozenset[ProcessIdentity]]) -> Optional[bool]:

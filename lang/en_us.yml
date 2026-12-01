@@ -46,7 +46,7 @@ mirror_mcsmcdr:
       help: §7{prefix} help §fShow this help message
       status: §7{prefix} status §fCheck the status of §b{server_name}§f
       start: §7{prefix} start §fStart §b{server_name}§f
-      stop: §7{prefix} stop §fStop §b{server_name}§f
+      stop: §7{prefix} stop [-r|--retry] §fStop §b{server_name}§f
       kill: §7{prefix} kill [-f|--force] §fKill §b{server_name}§f
       recover: §7{prefix} recover [pid] §fAdopt an untracked §b{server_name}§f
       sync: §7{prefix} sync §fSynchronize §b{server_name}§f
@@ -213,6 +213,7 @@ mirror_mcsmcdr:
       not_stopped: "§cStop not completed / §b{server_name} §f{status}"
       fail:
         unsupported: The current config does not support the §7stop§f command; configure §7'mcsm'§f or §7'terminal'
+        already_stopping: its processes are already exiting; there is no need to send the stop command again
       hint:
         starting: "§fPlease stop again after §b{server_name}§f has started"
 

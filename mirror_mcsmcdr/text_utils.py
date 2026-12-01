@@ -63,6 +63,10 @@ def rejection_lines(tr: Translator, command: str, result: ActionResult) -> list[
     if outcome is ActionResult.Outcome.UNSUPPORTED:
         # with a panel, a kill is supported but a forced one is not, so it is told apart
         key = f"command.{command}.fail.unsupported" + ("_force" if result.action is Action.FORCEKILL else "")
+    elif outcome is ActionResult.Outcome.ALREADY_STOPPING:
+        # what it is exiting from, and what to do if it never gets there
+        prompt = tr("command.stop.fail.already_stopping", title=False).to_legacy_text()
+        return [tr("command._execute.fail", prompt=prompt), *detail_lines(tr, result.snapshot)]
     else:
         key = f"command.outcome.{outcome.value}"
     return [tr("command._execute.fail", prompt=tr(key, title=False).to_legacy_text())]

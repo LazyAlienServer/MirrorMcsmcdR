@@ -46,7 +46,7 @@ mirror_mcsmcdr:
       help: §7{prefix} help §f显示此帮助信息
       status: §7{prefix} status §f查看 §b{server_name} §f状态
       start: §7{prefix} start §f启动 §b{server_name}§f
-      stop: §7{prefix} stop §f停止 §b{server_name}§f
+      stop: §7{prefix} stop [-r|--retry] §f停止 §b{server_name}§f
       kill: §7{prefix} kill [-f|--force] §f终止 §b{server_name}§f
       recover: §7{prefix} recover [pid] §f接管未跟踪的 §b{server_name}§f
       sync: §7{prefix} sync §f同步 §b{server_name}§f
@@ -214,6 +214,7 @@ mirror_mcsmcdr:
       not_stopped: "§c停止未完成 / §b{server_name} §f{status}"
       fail:
         unsupported: 当前配置文件不支持 §7stop§f 命令，需要配置 §7'mcsm'§f 或 §7'terminal'
+        already_stopping: 进程已在退出，无需再次发送停止指令
       hint:
         starting: "§f请等待 §b{server_name} §f启动后重新停止"
 
