@@ -92,15 +92,17 @@ class ServerController:
             if self._intent is intent:
                 self._intent = None
 
-    def status(self, scan: bool = False, pending: bool = True) -> StatusSnapshot:
+    def status(self, scan: bool = False, ignore_stop: bool = False) -> StatusSnapshot:
         """
         :param scan: also look among all processes for the mirror running outside the record, while nothing tracked is alive.
             It costs a look at every process of the machine: for decisions only, never while waiting
-        :param pending: let a start or stop issued through this controller that has not settled yet decide what the evidence
-            cannot; without it the status rests on the evidence alone, and the pending one is left as it is
+        :param ignore_stop: leave a stop issued through this controller that has not settled yet out of the status, which
+            then shows what the processes are doing; the pending stop itself is left as it is
         """
         # read before observing, so that evidence never gets combined with an intent issued after it
-        intent = self._intent if pending else None
+        intent = self._intent
+        if ignore_stop and intent is not None and intent.action is Action.STOP:
+            intent = None
         if intent is not None and time.monotonic() >= intent.expires_at:
             self._settle(intent)
             intent = None
@@ -130,7 +132,7 @@ class ServerController:
         """The verdict on ``action`` for the status now, and the backend that would carry it out."""
         # judged with the pending start or stop still in view: while starting, that is all some backends have.
         # A start looks for a mirror running outside the record, which a launch would run beside.
-        result = ActionResult.check(action, self.status(scan=action is Action.START, pending=not retry))
+        result = ActionResult.check(action, self.status(scan=action is Action.START, ignore_stop=retry))
         if retry and result.outcome is ActionResult.Outcome.WRONG_STATE and result.snapshot.state is ServerState.STOPPING:
             # seen without the pending stop, it is the processes themselves that are exiting: another stop has nothing to do
             result = result.reject(ActionResult.Outcome.ALREADY_STOPPING)
@@ -151,7 +153,7 @@ class ServerController:
                 return result
             result = backend.perform(result, listed)
             if result.outcome is ActionResult.Outcome.CONSOLE_INPUT_FAILED:
-                again = ActionResult.check(action, self.status(pending=not retry))
+                again = ActionResult.check(action, self.status(ignore_stop=retry))
                 if (again.snapshot.state, again.snapshot.anomalies) == (result.snapshot.state, result.snapshot.anomalies):
                     # nothing has changed since the check: the input itself failed
                     result = again.reject(ActionResult.Outcome.CONSOLE_INPUT_FAILED)
