@@ -13,7 +13,7 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
 from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
-from mirror_mcsmcdr.server import Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ServerState, StatusSnapshot, WaitEnd
+from mirror_mcsmcdr.server import Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
 from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, ConfirmationManager
@@ -526,17 +526,23 @@ class MirrorManager:
             return action is Action.STOP and snapshot.state is ServerState.UNKNOWN and snapshot.evidence.panel_state is None
 
         timeout = runtime.config.command.action.stop.timeout
-        self._await_state(runtime, source, ticket, ServerState.STOPPED, timeout, failed, "command.stop.stopped", "command.stop.not_stopped")
+        missed = self._await_state(runtime, source, ticket, ServerState.STOPPED, timeout, failed, "command.stop.stopped", "command.stop.not_stopped")
+        if action is Action.STOP and missed is not None and missed.end is WaitEnd.TIMEOUT and (
+            missed.snapshot.is_exactly(ServerState.RUNNING) or missed.snapshot.is_exactly(ServerState.MCDR_ONLY)
+        ):
+            # the mirror has not acted on the stop: a running one shows no detail that would say what to do
+            source.reply(self.rtr("command.stop.hint.timeout", title=False))
 
     def _await_state(
         self, runtime: MirrorRuntime, source: CommandSource, ticket: int, state: ServerState, timeout: float,
         failed: Callable[[StatusSnapshot], bool], reached_key: str, missed_key: str,
-    ) -> None:
+    ) -> Optional[WaitResult]:
         """
         Tell everyone whether the action ``ticket`` brought the mirror to ``state``; the sender alone gets the details
         of a miss. Nothing is told if a newer action, the unload, or a reload or disable that retired ``runtime`` came first.
 
         :param failed: tells a status that waiting longer would not change
+        :return: the wait if it missed ``state`` and that was told; None otherwise
         """
         def superseded() -> bool:
             return self._unloaded or self._latest_action != ticket or self._active_runtime() is not runtime
@@ -550,15 +556,17 @@ class MirrorManager:
                 cancelled=superseded,
             )
             if superseded():
-                return
+                return None
             if waited.end is WaitEnd.REACHED:
                 prompt = self.rtr(reached_key, title=False).to_legacy_text()
                 self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
-                return
+                return None
             status = self.rtr(status_key(waited.snapshot), title=False).to_legacy_text()
             self.server.broadcast(self.rtr(missed_key, status=status))
             for line in detail_lines(self.rtr, waited.snapshot):
                 source.reply(line)
+            return waited
+        return None
 
     def recover(self, source: CommandSource, context: CommandContext) -> None:
         pid: Optional[int] = context.get("pid")

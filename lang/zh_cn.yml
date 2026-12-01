@@ -217,6 +217,7 @@ mirror_mcsmcdr:
         already_stopping: 进程已在退出，无需再次发送停止指令
       hint:
         starting: "§f请等待 §b{server_name} §f启动后重新停止"
+        timeout: "§f可使用 §7{prefix} stop -r §f重新发送停止指令，或使用 §7{prefix} kill §f终止 §b{server_name}"
 
     kill:
       success: 强制终止...
