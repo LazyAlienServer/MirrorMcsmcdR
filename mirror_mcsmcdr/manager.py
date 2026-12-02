@@ -126,6 +126,8 @@ class MirrorManager:
         self._available = False
         # the start, stop or kill whose outcome is awaited; an older wait stops reporting
         self._latest_action = 0
+        # an action and its ticket are taken together, so that the tickets follow the order the actions were carried out in
+        self._action_lock = Lock()
         self._unloaded = False
         # an adoption and the unload exclude each other, so that nothing is written into the record after the unload
         self._adopt_lock = Lock()
@@ -505,15 +507,21 @@ class MirrorManager:
             self._start(runtime, source)
 
     def _start(self, runtime: MirrorRuntime, source: CommandSource) -> bool:
-        if not self._execute(runtime, source, Action.START):
+        ticket = self._execute_awaited(runtime, source, Action.START)
+        if ticket is None:
             return False
-        self._await_ready(runtime, source, self._next_awaited())
+        self._await_ready(runtime, source, ticket)
         return True
 
-    def _next_awaited(self) -> int:
-        """Make the action just carried out the one whose outcome is reported."""
-        self._latest_action += 1
-        return self._latest_action
+    def _execute_awaited(
+        self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
+    ) -> Optional[int]:
+        """Carry out ``action`` and make it the one whose outcome is reported; the ticket for that, or None if it was not accepted."""
+        with self._action_lock:
+            if not self._execute(runtime, source, action, listed, retry):
+                return None
+            self._latest_action += 1
+            return self._latest_action
 
     @new_thread(f"{TITLE}-start")
     def _await_ready(self, runtime: MirrorRuntime, source: CommandSource, ticket: int) -> None:
@@ -698,8 +706,9 @@ class MirrorManager:
         self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
     ) -> None:
         """Stop or kill the mirror, then tell everyone once it has stopped."""
-        if self._execute(runtime, source, action, listed, retry):
-            self._await_stopped(runtime, source, self._next_awaited(), action)
+        ticket = self._execute_awaited(runtime, source, action, listed, retry)
+        if ticket is not None:
+            self._await_stopped(runtime, source, ticket, action)
 
     def _review_forcekill(self, runtime: MirrorRuntime, source: CommandSource, listed: list[frozenset[ProcessIdentity]]) -> Optional[bool]:
         """
