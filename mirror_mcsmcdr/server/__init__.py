@@ -10,7 +10,7 @@ from mirror_mcsmcdr.server.backend.factory import ProxySettingException, build_b
 from mirror_mcsmcdr.server.backend.mcsm import MCSManagerProxyError
 from mirror_mcsmcdr.server.controller import RecoverOutcome, RecoverResult, ServerController, WaitEnd, WaitResult
 from mirror_mcsmcdr.server.status import Capability, Origin, ProcessInfo, ServerState, StatusSnapshot
-from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError
+from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError, ScreenMissing
 from mirror_mcsmcdr.server.tracker import ProcessTracker
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "RecoverOutcome",
     "RecoverResult",
     "ScreenError",
+    "ScreenMissing",
     "ServerController",
     "ServerState",
     "StatusSnapshot",

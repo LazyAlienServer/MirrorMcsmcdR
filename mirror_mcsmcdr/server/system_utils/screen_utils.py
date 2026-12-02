@@ -1,4 +1,5 @@
 import re
+import shutil
 import subprocess
 import time
 from threading import Lock
@@ -7,6 +8,10 @@ from typing import Optional, Sequence
 
 class ScreenError(RuntimeError):
     """A screen command failed, or what became of it cannot be told."""
+
+
+class ScreenMissing(ScreenError):
+    """There is no screen to run in the PATH of this process: it is not installed, or MCDR was started with a PATH without it."""
 
 
 class Screen:
@@ -29,6 +34,13 @@ class Screen:
     # which another mirror creating a session of the same name in between would spoil.
     # Taken before the lock of the instance, never the other way round.
     _create_lock = Lock()
+
+    @staticmethod
+    def require() -> None:
+        """:raise ScreenMissing: if no screen would be found to run"""
+        # looked up as subprocess looks it up, in the PATH of this process
+        if shutil.which("screen") is None:
+            raise ScreenMissing("screen is not found in PATH")
 
     def __init__(self, name: str, path: str, pid: Optional[int] = None, window: str = "0") -> None:
         """
@@ -178,6 +190,8 @@ class Screen:
     def _run(self, args: Sequence[str], cwd: Optional[str] = None) -> "subprocess.CompletedProcess[str]":
         try:
             return subprocess.run(["screen", *args], cwd=cwd, capture_output=True, text=True, errors="replace", timeout=self._COMMAND_TIMEOUT)
+        except FileNotFoundError as error:
+            raise ScreenMissing(f"Cannot run screen: {error}") from error
         except OSError as error:
             raise ScreenError(f"Cannot run screen: {error}") from error
         except subprocess.TimeoutExpired:

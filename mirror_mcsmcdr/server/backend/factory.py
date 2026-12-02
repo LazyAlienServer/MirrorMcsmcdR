@@ -1,6 +1,6 @@
 import platform
 import re
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from mcdreforged.api.all import Serializable
 
@@ -10,16 +10,18 @@ from mirror_mcsmcdr.server.backend.child_process import SubprocessProxy
 from mirror_mcsmcdr.server.backend.linux import LinuxProxy
 from mirror_mcsmcdr.server.backend.mcsm import MCSManagerProxy
 from mirror_mcsmcdr.server.backend.windows import WindowsProxy
-from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError
+from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError, ScreenMissing
 from mirror_mcsmcdr.server.tracker import ProcessTracker
 
 
 class ProxySettingException(Exception):
 
-    def __init__(self, proxy: str, missing_keys: List[str]):
-        super().__init__("Proxy '{}' has the incorrect key(s) '{}'".format(proxy, "', '".join(missing_keys)))
+    def __init__(self, proxy: str, missing_keys: List[str], reason: Optional[str] = None):
+        """:param reason: why the proxy cannot be used although its keys are right, as a translation key suffix"""
+        super().__init__("Proxy '{}' {}".format(proxy, reason or "has the incorrect key(s) '{}'".format("', '".join(missing_keys))))
         self.proxy = proxy
         self.missing_keys = missing_keys
+        self.reason = reason
 
 
 def _require(proxy: str, config: Serializable, keys: Sequence[str]) -> None:
@@ -36,8 +38,10 @@ def _build_terminal(config: MirrorConfig, tracker: ProcessTracker) -> TerminalPr
     _require("terminal", config.terminal, ["launch_command", "port"])
     try:
         return terminal_type(config, tracker)
+    except ScreenMissing as e:
+        raise ProxySettingException("terminal", [], reason="screen_missing") from e
     except ScreenError as e:
-        # the only thing a screen can refuse before it is used is its name
+        # the only thing a screen can refuse before it is used, apart from being missing, is its name
         raise ProxySettingException("terminal", ["terminal_name"]) from e
     except re.error as e:
         raise ProxySettingException("terminal", ["java_name"]) from e

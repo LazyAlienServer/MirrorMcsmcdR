@@ -16,7 +16,9 @@ class LinuxProxy(TerminalProxy):
     supports = frozenset(Action)
 
     def __init__(self, config: MirrorConfig, tracker: ProcessTracker) -> None:
+        """:raise ScreenMissing: if there is no screen to run; :raise ScreenError: if the terminal name cannot be a screen name"""
         super().__init__(config, tracker)
+        Screen.require()
         # refuses a name screen cannot address before anything is launched
         Screen(self.terminal_name, self.path)
 

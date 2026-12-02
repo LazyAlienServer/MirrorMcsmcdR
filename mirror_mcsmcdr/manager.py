@@ -1,3 +1,4 @@
+import os
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -13,7 +14,7 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
 from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
-from mirror_mcsmcdr.server import Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ServerState, StatusSnapshot, WaitEnd, WaitResult
+from mirror_mcsmcdr.server import Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
 from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, ConfirmationManager
@@ -184,7 +185,13 @@ class MirrorManager:
         self._runtime = runtime
         self._available = True
         for error in runtime.proxy_errors:
-            self.server.broadcast(self.rtr("manager.reload.fail.proxy", proxy=error.proxy, keys="', '".join(error.missing_keys)))
+            if error.reason is not None:
+                self.server.broadcast(self.rtr(f"manager.reload.fail.{error.reason}", proxy=error.proxy))
+            else:
+                self.server.broadcast(self.rtr("manager.reload.fail.proxy", proxy=error.proxy, keys="', '".join(error.missing_keys)))
+            if error.reason == "screen_missing":
+                # where it was looked for, which names directories: for the console only
+                self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
         if runtime.backup is not None:
             self._diagnose_backup(runtime, runtime.backup)
         return True
@@ -360,7 +367,9 @@ class MirrorManager:
         except ScreenError as e:
             # it names the screen session, its pid and the arguments screen was run with: for the console only
             self.server.logger.warning(rtr("screen.error_detail", title=False, e=e))
-            source.reply(rtr("screen.error"))
+            if isinstance(e, ScreenMissing):
+                self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
+            source.reply(rtr("screen.missing" if isinstance(e, ScreenMissing) else "screen.error"))
         except Exception:
             source.reply(rtr("error.unknown"))
             raise

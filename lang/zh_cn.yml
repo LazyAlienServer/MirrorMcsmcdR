@@ -25,6 +25,7 @@ mirror_mcsmcdr:
       success: §a配置文件重载成功§7（{prefix}）
       fail: §c无效的配置文件§7（{prefix}）§c，请查看控制台并处理报错
       fail.proxy: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c缺少有效值 §4'{keys}'
+      fail.screen_missing: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c不可用：找不到 §7screen§c，服务器未安装 screen，或启动 MCDR 时的 PATH 中没有它。详情见控制台
       fail.syncing: §c同步进行中，无法重载配置文件§7（{prefix}）
       fail.starting: §b{server_name} §c正在启动，无法重载配置文件§7（{prefix}）§c，请等待启动完成或先执行 §7{prefix} kill
       fail.stopping: §b{server_name} §c正在停止，无法重载配置文件§7（{prefix}）§c，请等待停止完成或先执行 §7{prefix} kill
@@ -322,6 +323,8 @@ mirror_mcsmcdr:
 
   screen:
     error: "§cScreen 错误，请报告管理员，详情见控制台"
+    missing: "§c找不到 §7screen§c：服务器未安装 screen，或启动 MCDR 时的 PATH 中没有它，请报告管理员，详情见控制台"
+    missing_detail: "在以下 PATH 中找不到 screen：{path}"
     error_detail: "Screen 错误：{e}"
 
   process_record:

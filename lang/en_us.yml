@@ -25,6 +25,7 @@ mirror_mcsmcdr:
       success: §aConfig file reloaded successfully§7 ({prefix})
       fail: §cInvalid config file §7({prefix})§c, please check the console and address the error
       fail.proxy: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis missing valid value(s) §4'{keys}'"
+      fail.screen_missing: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis unavailable: §7screen§c is not found; it is not installed, or MCDR was started with a PATH without it. See the console for details"
       fail.syncing: §cCannot reload config §7({prefix})§c while a synchronization is in progress
       fail.starting: §cCannot reload config §7({prefix})§c while §b{server_name}§c is starting. Wait for it, or run §7{prefix} kill§c first
       fail.stopping: §cCannot reload config §7({prefix})§c while §b{server_name}§c is stopping. Wait for it, or run §7{prefix} kill§c first
@@ -321,6 +322,8 @@ mirror_mcsmcdr:
 
   screen:
     error: "§cScreen error, please report this problem to operators; see the console for details"
+    missing: "§cCannot find §7screen§c: it is not installed, or MCDR was started with a PATH without it; please report this to operators, see the console for details"
+    missing_detail: "screen is not found in this PATH: {path}"
     error_detail: "Screen error: {e}"
 
   process_record:
