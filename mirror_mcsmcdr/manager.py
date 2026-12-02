@@ -573,6 +573,11 @@ class MirrorManager:
                 give_up=failed,
                 cancelled=superseded,
             )
+            if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED:
+                # a mirror running outside the record shows only to a scan, which is too slow for every check
+                scanned = runtime.controller.status(scan=True)
+                if not scanned.is_exactly(state):
+                    waited = WaitResult(WaitEnd.GAVE_UP, scanned)
             if superseded():
                 return None
             if waited.end is WaitEnd.REACHED:
