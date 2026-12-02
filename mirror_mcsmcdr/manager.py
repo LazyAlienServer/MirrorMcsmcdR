@@ -14,7 +14,7 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
 from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
-from mirror_mcsmcdr.server import Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
+from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
 from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, ConfirmationManager
@@ -23,6 +23,8 @@ PAGE_SIZE = 5
 CONSOLE_OPERATOR = "[console]"
 # what has its own confirmation prompt, as command.confirm.prompts.<name>; the rest gets the plain one
 _CONFIRM_PROMPTS = frozenset({"start", "stop", "kill", "forcekill", "sync", "recover"})
+# what a check of the status may run into once and not the next time: a wait for a start or stop goes on through it
+_CHECK_ERRORS: tuple[type[Exception], ...] = (*REQUEST_ERRORS, ScreenError)
 
 # A command body; it receives the runtime that is current when it actually runs.
 CommandAction = Callable[[MirrorRuntime], object]
@@ -364,17 +366,24 @@ class MirrorManager:
         """Reply the error to the source; a MCSM request or screen error is swallowed, anything else propagates."""
         try:
             yield
-        except MCSManagerProxyError as e:
-            source.reply(rtr("mcsm.error.request", e=e))
-        except ScreenError as e:
-            # it names the screen session, its pid and the arguments screen was run with: for the console only
-            self.server.logger.warning(rtr("screen.error_detail", title=False, e=e))
-            if isinstance(e, ScreenMissing):
-                self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
-            source.reply(rtr("screen.missing" if isinstance(e, ScreenMissing) else "screen.error"))
+        except (MCSManagerProxyError, ScreenError) as e:
+            self._tell_error(source, e)
         except Exception:
             source.reply(rtr("error.unknown"))
             raise
+
+    def _tell_error(self, source: CommandSource, error: Exception) -> None:
+        """Reply an error of the panel, of screen or of a request to the source; what may name paths or the API key, only the console gets."""
+        if isinstance(error, MCSManagerProxyError):
+            source.reply(rtr("mcsm.error.request", e=error))
+        elif isinstance(error, ScreenError):
+            # it names the screen session, its pid and the arguments screen was run with: for the console only
+            self.server.logger.warning(rtr("screen.error_detail", title=False, e=error))
+            if isinstance(error, ScreenMissing):
+                self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
+            source.reply(rtr("screen.missing" if isinstance(error, ScreenMissing) else "screen.error"))
+        else:
+            source.reply(rtr("error.unknown"))
 
     def _execute(
         self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
@@ -562,11 +571,24 @@ class MirrorManager:
         Tell everyone whether the action ``ticket`` brought the mirror to ``state``; the sender alone gets the details
         of a miss. Nothing is told if a newer action, the unload, or a reload or disable that retired ``runtime`` came first.
 
+        A check that fails with an error of the panel, of screen or of a request does not end the wait: the next one may
+        succeed. The console gets the first such error, and the sender the one that is still there at the timeout.
+
         :param failed: tells a status that waiting longer would not change
         :return: the wait if it missed ``state`` and that was told; None otherwise
         """
         def superseded() -> bool:
             return self._unloaded or self._latest_action != ticket or self._active_runtime() is not runtime
+
+        first_errors: list[Exception] = []
+
+        def tolerate(error: Exception) -> bool:
+            if not isinstance(error, _CHECK_ERRORS):
+                return False
+            if not first_errors:
+                first_errors.append(error)
+                self.server.logger.warning(self.rtr("error.check_failed", title=False, e=error))
+            return True
 
         with self._report_api_error(source):
             waited = runtime.controller.wait_until(
@@ -575,10 +597,16 @@ class MirrorManager:
                 interval=runtime.config.command.action.check_status_interval,
                 give_up=failed,
                 cancelled=superseded,
+                tolerate=tolerate,
             )
             if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED:
                 # a mirror running outside the record shows only to a scan, which is too slow for every check
-                scanned = runtime.controller.status(scan=True)
+                try:
+                    scanned = runtime.controller.status(scan=True)
+                except _CHECK_ERRORS as error:
+                    # the wait has seen it stopped; the scan is only a second look
+                    self.server.logger.warning(self.rtr("command.recover.auto.error", title=False, e=error))
+                    scanned = waited.snapshot
                 if not scanned.is_exactly(state):
                     waited = WaitResult(WaitEnd.GAVE_UP, scanned)
             if superseded():
@@ -589,6 +617,10 @@ class MirrorManager:
                 return None
             status = self.rtr(status_key(waited.snapshot), title=False).to_legacy_text()
             self.server.broadcast(self.rtr(missed_key, status=status))
+            if waited.error is not None:
+                if waited.error is not first_errors[0]:
+                    self.server.logger.warning(self.rtr("error.check_failed_final", title=False, e=waited.error))
+                self._tell_error(source, waited.error)
             for line in detail_lines(self.rtr, waited.snapshot):
                 source.reply(line)
             return waited

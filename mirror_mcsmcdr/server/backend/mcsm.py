@@ -22,6 +22,11 @@ class MCSManagerProxyError(Exception):
         super().__init__(ServerInterface.si().rtr(f"mirror_mcsmcdr.mcsm.error.{req.status_code}", error=error).to_plain_text())
 
 
+# A request that failed, or a panel that answered with something other than its API, which may pass by the next request.
+# A failed request names its URL, and the API key with it: its text is for the console only
+REQUEST_ERRORS: tuple[type[Exception], ...] = (MCSManagerProxyError, requests.RequestException, json.JSONDecodeError)
+
+
 class MCSManagerProxy(ServerBackend):
     supports = frozenset({Action.START, Action.STOP, Action.KILL})
 

@@ -340,3 +340,5 @@ mirror_mcsmcdr:
     unknown_removed: "§eRemoved §b{count} §eunknown config key(s), see the console"
   
   error.unknown: §cUnknown error, please check the console for details
+  error.check_failed: "Cannot check the status of §b{server_name}§f; waiting on until the timeout: {e}"
+  error.check_failed_final: "Still cannot check the status of §b{server_name}§f at the timeout: {e}"

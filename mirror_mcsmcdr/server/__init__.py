@@ -7,7 +7,7 @@ from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, ProcessIdentity
 from mirror_mcsmcdr.server.backend.child_process import SubprocessProxy
 from mirror_mcsmcdr.server.backend.factory import ProxySettingException, build_backends
-from mirror_mcsmcdr.server.backend.mcsm import MCSManagerProxyError
+from mirror_mcsmcdr.server.backend.mcsm import REQUEST_ERRORS, MCSManagerProxyError
 from mirror_mcsmcdr.server.controller import RecoverOutcome, RecoverResult, ServerController, WaitEnd, WaitResult
 from mirror_mcsmcdr.server.status import Capability, Origin, ProcessInfo, ServerState, StatusSnapshot
 from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError, ScreenMissing
@@ -24,6 +24,7 @@ __all__ = [
     "ProcessIdentity",
     "ProcessTracker",
     "ProxySettingException",
+    "REQUEST_ERRORS",
     "RecoverOutcome",
     "RecoverResult",
     "ScreenError",

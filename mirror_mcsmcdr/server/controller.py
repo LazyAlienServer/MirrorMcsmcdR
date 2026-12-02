@@ -25,8 +25,10 @@ class WaitEnd(Enum):
 @dataclass(frozen=True)
 class WaitResult:
     end: WaitEnd
-    # the last status observed
+    # the last status observed; unknown if the last check failed
     snapshot: StatusSnapshot
+    # why the last check failed, if it did
+    error: Optional[Exception] = None
 
 
 class RecoverOutcome(Enum):
@@ -233,6 +235,7 @@ class ServerController:
         interval: float,
         give_up: Callable[[StatusSnapshot], bool] = lambda _: False,
         cancelled: Callable[[], bool] = lambda: False,
+        tolerate: Callable[[Exception], bool] = lambda _: False,
     ) -> WaitResult:
         """
         Wait until the status satisfies ``until``.
@@ -242,22 +245,30 @@ class ServerController:
 
         :param give_up: tells a status that waiting longer would not change
         :param cancelled: tells, before each status after the first, that nobody waits for the result any more
+        :param tolerate: tells an error of a check that the next check may not run into; the wait goes on through it
+            with the status unknown, and it is raised otherwise
         """
         # the terminal sees processes exit; the panel has nothing to watch but time
         watcher = next((backend for backend in self.backends if isinstance(backend, TerminalProxy)), self.backends[0])
         deadline = time.monotonic() + timeout
         while True:
-            snapshot = self.status()
-            if until(snapshot):
+            error: Optional[Exception] = None
+            try:
+                snapshot = self.status()
+            except Exception as e:
+                if not tolerate(e):
+                    raise
+                snapshot, error = StatusSnapshot(ServerState.UNKNOWN, frozenset(), Evidence()), e
+            if error is None and until(snapshot):
                 return WaitResult(WaitEnd.REACHED, snapshot)
-            if give_up(snapshot):
+            if error is None and give_up(snapshot):
                 return WaitResult(WaitEnd.GAVE_UP, snapshot)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return WaitResult(WaitEnd.TIMEOUT, snapshot)
+                return WaitResult(WaitEnd.TIMEOUT, snapshot, error)
             watcher.watch(min(interval, remaining))
             if cancelled():
-                return WaitResult(WaitEnd.CANCELLED, snapshot)
+                return WaitResult(WaitEnd.CANCELLED, snapshot, error)
 
     def settling(self) -> Optional[ServerState]:
         """
