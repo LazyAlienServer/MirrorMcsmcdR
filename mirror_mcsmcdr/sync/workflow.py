@@ -133,7 +133,11 @@ class SyncWorkflow:
             record = SyncRecord(started_at, operator, SyncStatus.FAILED, exception=str(e), backup_id=backup_id)
         except Exception as e:
             self._server.broadcast(self._tr("command.sync.error"))
-            self._server.logger.error(e, exc_info=e)
+            if isinstance(e, OSError):
+                # a file the sync could not touch (permission, lock, full disk): the trace would only point at the copy loop
+                self._server.logger.error(f"{type(e).__name__}: {e}")
+            else:
+                self._server.logger.error(e, exc_info=e)
             record = SyncRecord(started_at, operator, SyncStatus.FAILED, exception=_shown_reason(e), backup_id=backup_id)
         finally:
             if record is not None:
