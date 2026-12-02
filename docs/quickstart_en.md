@@ -148,7 +148,7 @@ When `proxy_type` is `linux`, the plugin creates a screen session; when it is `w
 `proxy_type` generally does not need to be modified. When it is `null`, the plugin automatically selects `linux` or `windows` based on the operating system. When set to `subprocess`, the mirror server runs as an MCDR child process, and `console_log` controls whether its console logs are output by default. See [README-Configuring the Mirror Server Terminal through the Command Line](../README_en.md#terminal-configuration-for-starting-the-mirror-server-terminal-through-the-command-line) for details.
 
 > [!NOTE]
-> When using the `subprocess` proxy to start another MCDR instance, set `advanced_console: false` in the mirror server MCDR's `config.yml`.
+> When using the `subprocess` proxy to start another MCDR instance, set `advanced_console: false` in the mirror server MCDR's `config.yml` (MCDR defaults to `true`); otherwise the forwarded log gets prompts and blank lines on Linux, and the mirror's log gets an error on Windows.
 
 Similarly, after the configuration is completed, you need to set `enable` to `true` to truly enable terminal control.
 

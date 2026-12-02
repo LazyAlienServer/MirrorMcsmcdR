@@ -40,6 +40,22 @@ def sync_source(config: MirrorConfig, working_directory: str) -> str:
     return config.sync.source or working_directory
 
 
+def advanced_console_config(config: MirrorConfig) -> Optional[Path]:
+    """
+    The config of the mirror's MCDR if it turns on the advanced console, as MCDR does by default; None otherwise,
+    or if the config cannot be read. Over a pipe that console writes its prompt and blank lines after every line
+    on Linux, and fails with an error in the mirror's log on Windows.
+    """
+    if not config.is_mcdr:
+        return None
+    config_path = Path(config.root_path) / CONFIG_FILE
+    try:
+        enabled = read_mcdr_config(config_path).get("advanced_console", True)
+    except MCDRConfigError:
+        return None
+    return config_path if enabled is True else None
+
+
 @dataclass(frozen=True)
 class MirrorRuntime:
     """

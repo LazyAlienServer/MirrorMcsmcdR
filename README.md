@@ -227,7 +227,7 @@ terminal:
 - 终端代理类型，替代旧版的`system`配置项。可选值为`linux`、`windows`和`subprocess`。设置为`null`时，将根据当前操作系统自动选择`linux`或`windows`。`subprocess`会在MCDR进程内启动镜像服子进程，并支持通过`!!mirror input`发送指令。
 
 > [!NOTE]
-> 使用 `subprocess` 代理启动镜像服 MCDR 实例时，请在镜像服 MCDR 的配置文件中将 `advanced_console` 设置为 `false`。
+> 使用 `subprocess` 代理启动镜像服 MCDR 实例时，请在镜像服 MCDR 的配置文件中将 `advanced_console` 设置为 `false`（MCDR 默认为 `true`）。否则在 Linux 上，镜像服 MCDR 每输出一行，都会跟着输出提示符 `>` 和若干空行；插件转发日志时会去掉它们，但镜像服自己的输出不变。在 Windows 上，镜像服 MCDR 无法启用高级控制台，会在日志中报错后改用普通输入。插件加载、重载时发现镜像服 MCDR 开启了 `advanced_console`，会进行提示。
 >
 > subprocess代理启动的镜像服是本MCDR的子进程。执行`!!mirror reload`、重载或卸载本插件时，插件会强制终止这样的镜像服。[接管](#接管镜像服)的镜像服不是插件启动的，不会被终止。
 

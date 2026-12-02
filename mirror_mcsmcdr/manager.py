@@ -10,7 +10,7 @@ from mcdreforged.api.all import CommandContext, CommandSource, Info, Literal, Pl
 from mirror_mcsmcdr.constants import TITLE
 from mirror_mcsmcdr.config import MultiConfigLoader, MirrorConfig
 from mirror_mcsmcdr.mcdr_config import MCDRConfigError
-from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
+from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
 from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
@@ -196,6 +196,11 @@ class MirrorManager:
             if error.reason == "screen_missing":
                 # where it was looked for, which names directories: for the console only
                 self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
+        if runtime.subprocess_terminal is not None:
+            advanced_console = advanced_console_config(config)
+            if advanced_console is not None:
+                self.server.broadcast(self.rtr("manager.reload.advanced_console"))
+                self.server.logger.warning(self.rtr("manager.reload.advanced_console_path", title=False, path=advanced_console))
         if runtime.backup is not None:
             self._diagnose_backup(runtime, runtime.backup)
         return True

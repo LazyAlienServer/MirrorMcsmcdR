@@ -146,7 +146,7 @@ terminal:
 `proxy_type`一般无需修改。默认为`null`时，插件会根据操作系统自动选择`linux`或`windows`。设置为`subprocess`时，镜像服会作为MCDR子进程启动，并可通过`console_log`配置是否默认输出控制台日志。有关这些配置的详细信息参见[README-通过命令行启动镜像服终端](../README.md#terminal-通过命令行启动镜像服终端的配置)。
 
 > [!NOTE]
-> 使用 `subprocess` 代理启动镜像服 MCDR 实例时，请在镜像服 MCDR 的 `config.yml` 中将 `advanced_console` 设置为 `false`。
+> 使用 `subprocess` 代理启动镜像服 MCDR 实例时，请在镜像服 MCDR 的 `config.yml` 中将 `advanced_console` 设置为 `false`（MCDR 默认为 `true`），否则在 Linux 上转发的日志中会出现提示符和空行，在 Windows 上镜像服日志中会出现报错。
 
 同样的，配置完成后，你需要将`enable`设置为`true`，以真正地启用终端控制。
 

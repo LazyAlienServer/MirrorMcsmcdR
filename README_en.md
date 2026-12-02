@@ -231,7 +231,7 @@ Note: The `linux` proxy controls the mirror server through screen. With the `win
 - The terminal proxy type, replacing the legacy `system` option. Valid values are `linux`, `windows`, and `subprocess`. When set to `null`, the plugin automatically selects `linux` or `windows` based on the current operating system. `subprocess` starts the mirror server as a child process inside MCDR and supports sending commands through `!!mirror input`.
 
 > [!NOTE]
-> When using the `subprocess` proxy to start another MCDR instance, set `advanced_console` to `false` in the mirror server MCDR's configuration file.
+> When using the `subprocess` proxy to start another MCDR instance, set `advanced_console` to `false` in the mirror server MCDR's configuration file (MCDR defaults to `true`). Otherwise, on Linux, the mirror MCDR writes its prompt `>` and a few blank lines after every line it outputs; the plugin removes them from the forwarded log, but the mirror's own output is unchanged. On Windows, the mirror MCDR cannot turn on its advanced console, logs an error and falls back to plain input. The plugin warns on load and reload when the mirror MCDR has `advanced_console` turned on.
 >
 > A mirror server started by the subprocess proxy is a child process of this MCDR. `!!mirror reload`, and reloading or unloading this plugin, forcefully terminate it. An [adopted](#adopting-a-mirror-server) mirror server was not started by the plugin and keeps running.
 

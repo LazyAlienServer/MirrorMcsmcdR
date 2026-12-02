@@ -29,6 +29,8 @@ mirror_mcsmcdr:
       fail.syncing: §c同步进行中，无法重载配置文件§7（{prefix}）
       fail.starting: §b{server_name} §c正在启动，无法重载配置文件§7（{prefix}）§c，请等待启动完成或先执行 §7{prefix} kill
       fail.stopping: §b{server_name} §c正在停止，无法重载配置文件§7（{prefix}）§c，请等待停止完成或先执行 §7{prefix} kill
+      advanced_console: §e镜像服 MCDR 开启了 §7advanced_console§e，它不适用于 §7subprocess§e 代理：在 Linux 上会输出多余的提示符和空行，在 Windows 上会在镜像服日志中报错。请在镜像服 MCDR 的配置文件中将它设为 §7false§e，详情见控制台
+      advanced_console_path: "镜像服 MCDR 的配置文件：{path}"
     permission_denied: §b{server_name} §c操作权限不足
     console_only: §b{server_name} §c此命令仅可通过终端执行
     mcsm_disabled: §cMCSM-API 未启用
