@@ -191,7 +191,9 @@ class Screen:
         try:
             return subprocess.run(["screen", *args], cwd=cwd, capture_output=True, text=True, errors="replace", timeout=self._COMMAND_TIMEOUT)
         except FileNotFoundError as error:
-            raise ScreenMissing(f"Cannot run screen: {error}") from error
+            # also raised for a working directory that is gone
+            missing = ScreenMissing if shutil.which("screen") is None else ScreenError
+            raise missing(f"Cannot run screen: {error}") from error
         except OSError as error:
             raise ScreenError(f"Cannot run screen: {error}") from error
         except subprocess.TimeoutExpired:
