@@ -219,6 +219,7 @@ mirror_mcsmcdr:
       hint:
         starting: "§fPlease stop again after §b{server_name}§f has started"
         timeout: "§fSend the stop command again with §7{prefix} stop -r§f, or terminate §b{server_name}§f with §7{prefix} kill"
+        kill: "§fThe panel is still stopping §b{server_name}§f; terminate it with §7{prefix} kill"
 
     kill:
       success: forced termination in progress...

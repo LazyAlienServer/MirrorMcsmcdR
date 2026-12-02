@@ -545,11 +545,14 @@ class MirrorManager:
 
         timeout = runtime.config.command.action.stop.timeout
         missed = self._await_state(runtime, source, ticket, ServerState.STOPPED, timeout, failed, "command.stop.stopped", "command.stop.not_stopped")
-        if action is Action.STOP and missed is not None and missed.end is WaitEnd.TIMEOUT and (
-            missed.snapshot.is_exactly(ServerState.RUNNING) or missed.snapshot.is_exactly(ServerState.MCDR_ONLY)
-        ):
+        if action is not Action.STOP or missed is None or missed.end is not WaitEnd.TIMEOUT:
+            return
+        if missed.snapshot.is_exactly(ServerState.RUNNING) or missed.snapshot.is_exactly(ServerState.MCDR_ONLY):
             # the mirror has not acted on the stop: a running one shows no detail that would say what to do
             source.reply(self.rtr("command.stop.hint.timeout", title=False))
+        elif missed.snapshot.is_exactly(ServerState.STOPPING) and missed.snapshot.evidence.panel_state is not None:
+            # the panel is still carrying out the stop, which a retry would not hurry; only a kill cuts it short
+            source.reply(self.rtr("command.stop.hint.kill", title=False))
 
     def _await_state(
         self, runtime: MirrorRuntime, source: CommandSource, ticket: int, state: ServerState, timeout: float,
