@@ -37,7 +37,6 @@ class ActionResult:
         ANOMALY = "anomaly"
         UNSUPPORTED = "unsupported"
         PATH_NOT_FOUND = "path_not_found"
-        TIMEOUT = "timeout"
         FORCE_REQUIRED = "force_required"
         # a forced kill found nothing to kill
         NO_TARGET = "no_target"

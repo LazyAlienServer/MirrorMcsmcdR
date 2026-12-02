@@ -146,7 +146,7 @@ is_mcdr: true
 
 **is_mcdr** `bool`
 - 镜像服是否由MCDReforged运行，默认为`true`，普通服务端请设为`false`。设为`false`时，不支持[同步前备份](#syncbackup-同步前备份)，插件也不会在加载时自动接管未跟踪的服务端。
-- 它还决定terminal代理如何停止和终止镜像服：Linux代理设置为`true`时，`stop`会向screen输入`!!MCDR server stop_exit`，`kill`在端口已开放时输入`!!MCDR server kill`，否则关闭screen；设置为`false`时，`stop`会输入Minecraft的`stop`命令，`kill`会直接执行强制终止。Windows代理设置为`true`时，`stop`会向命令提示符窗口输入`!!MCDR server stop_exit`，设置为`false`时会输入Minecraft的`stop`命令，`kill`始终强制终止监听端口的进程；镜像服仍在启动、端口尚未开放时，则终止插件启动的全部进程。subprocess代理设置为`true`时，`stop`会发送`!!MCDR server stop_exit`，设置为`false`时会发送Minecraft的`stop`命令，`kill`会直接终止子进程。
+- 它还决定terminal代理如何停止和终止镜像服：Linux代理设置为`true`时，`stop`会向screen输入`!!MCDR server stop_exit`，`kill`在端口已开放时输入`!!MCDR server kill`，否则关闭screen；设置为`false`时，`stop`会输入Minecraft的`stop`命令，`kill`会直接执行强制终止。Windows代理设置为`true`时，`stop`会向命令提示符窗口输入`!!MCDR server stop_exit`，设置为`false`时会输入Minecraft的`stop`命令，`kill`始终强制终止监听端口的进程；镜像服仍在启动、端口尚未开放时，则终止插件启动的全部进程。subprocess代理设置为`true`时，`stop`会发送`!!MCDR server stop_exit`，`kill`在端口已开放时发送`!!MCDR server kill`，否则强制终止插件启动的全部进程；设置为`false`时，`stop`会发送Minecraft的`stop`命令，`kill`会直接执行强制终止。
 
 <br>
 

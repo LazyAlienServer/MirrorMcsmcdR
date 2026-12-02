@@ -10,6 +10,7 @@ from mcdreforged.api.all import RText, ServerInterface
 from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, TerminalProxy
+from mirror_mcsmcdr.server.status import Capability
 from mirror_mcsmcdr.server.tracker import ProcessTracker, TreeView
 
 
@@ -82,14 +83,16 @@ class SubprocessProxy(TerminalProxy):
         return False
 
     def _kill(self, result: ActionResult) -> ActionResult:
-        process = self.process
-        if process is not None:
-            self._signal_tree(process, force=False)
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                return result.reject(ActionResult.Outcome.TIMEOUT)
-            self._cleanup_process()
+        if not self.is_mcdr:
+            # a plain server has no kill command to be asked with
+            return self._forcekill(result)
+        if not result.snapshot.evidence.endpoint_alive:
+            # without the pipes there is no console to send the kill command to
+            return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
+        if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
+            return self._send_console(result, "!!MCDR server kill")
+        # before the port opens, MCDR may not be reading its console yet: everything launched goes at once
+        self._reap()
         return result
 
     def forcekill(self) -> None:
