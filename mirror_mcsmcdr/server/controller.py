@@ -260,13 +260,20 @@ class ServerController:
                 return WaitResult(WaitEnd.CANCELLED, snapshot)
 
     def settling(self) -> Optional[ServerState]:
-        """The state a start or stop issued through this controller is still settling in: starting or stopping; None if none is."""
+        """
+        The state a start or stop is still settling in: starting or stopping; None if none is.
+        That is a start or stop issued through this controller, or one the panel reports carrying out, whoever asked for it.
+        """
         intent = self._intent
-        if intent is None:
-            return None
-        pending = self._PENDING_STATES[intent.action]
         try:
-            return pending if self.status().state is pending else None
+            snapshot = self.status()
         except Exception:
             # an unreachable backend must not block the reload of the config that would fix it
             return None
+        if snapshot.evidence.panel_state is not None:
+            # a panel may still report the mirror running right after a stop, which settles the intent before the panel gets to it
+            return snapshot.state if snapshot.state in self._PENDING_STATES.values() else None
+        if intent is None:
+            return None
+        pending = self._PENDING_STATES[intent.action]
+        return pending if snapshot.state is pending else None
