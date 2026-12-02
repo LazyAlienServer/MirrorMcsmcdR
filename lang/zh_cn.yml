@@ -97,6 +97,7 @@ mirror_mcsmcdr:
       sent: "§a命令已发送：§f{cmd}"
       failed: "§c命令发送失败"
       not_running: "§b{server_name} §c未运行，无法发送命令"
+      no_console: "§b{server_name} §c已失去控制台，无法发送命令；若等待后进程仍未退出，请使用 §7{prefix} kill -f §c强制终止"
       unavailable: "§c此命令仅在使用 §7subprocess§c 代理时可用"
       unknown: "§b{server_name} §c状态未知，无法发送命令，请先查看 §7{prefix} status"
     recover:

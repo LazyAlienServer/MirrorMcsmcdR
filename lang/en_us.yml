@@ -97,6 +97,7 @@ mirror_mcsmcdr:
       sent: "§aCommand sent: §f{cmd}"
       failed: "§cFailed to send command"
       not_running: "§b{server_name}§c is not running; cannot send command"
+      no_console: "§b{server_name}§c has lost its console; cannot send command. If its processes have not exited after a while, end them with §7{prefix} kill -f"
       unavailable: "§cThis command is only available with the §7subprocess§c proxy"
       unknown: "§cThe status of §b{server_name}§c is unknown; cannot send command. Check §7{prefix} status§c first"
     recover:

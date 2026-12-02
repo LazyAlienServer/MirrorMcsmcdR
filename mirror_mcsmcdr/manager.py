@@ -928,11 +928,13 @@ class MirrorManager:
             source.reply(self.rtr("command.input.unavailable"))
             return
         with self._report_api_error(source):
-            if runtime.controller.status().state is ServerState.UNKNOWN:
+            snapshot = runtime.controller.status()
+            if snapshot.state is ServerState.UNKNOWN:
                 source.reply(self.rtr("command.input.unknown"))
                 return
             if not terminal.alive:
-                source.reply(self.rtr("command.input.not_running"))
+                # the pipes went with the root, while what it launched may run on: the status calls that a lost console
+                source.reply(self.rtr("command.input.no_console" if snapshot.evidence.members_alive else "command.input.not_running"))
                 return
             if not terminal.send_command(command):
                 source.reply(self.rtr("command.input.failed"))
