@@ -25,6 +25,8 @@ class SubprocessProxy(TerminalProxy):
         self.console_log_enabled = config.terminal.console_log
         self.console_log_limit: Optional[int] = None
         self._output_count = 0
+        # whether the line before was the prompt of the mirror's advanced console
+        self._after_prompt = False
         self._output_thread: Optional[Thread] = None
         self._stop_event = Event()
 
@@ -45,6 +47,7 @@ class SubprocessProxy(TerminalProxy):
             self._output_thread.join(timeout=3)
         self._stop_event.clear()
         self._output_count = 0
+        self._after_prompt = False
 
         if not os.path.isdir(self.path):
             return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
@@ -139,7 +142,9 @@ class SubprocessProxy(TerminalProxy):
                 line = process.stdout.readline()
                 if not line:
                     break
-                line = line.rstrip("\r\n")
+                line = self._without_prompt(line.rstrip("\r\n"))
+                if line is None:
+                    continue
                 if server is not None and self.console_log_enabled or self.console_log_limit is not None:
                     if self.console_log_limit is None or self._output_count < self.console_log_limit:
                         self._output_count += 1
@@ -153,6 +158,23 @@ class SubprocessProxy(TerminalProxy):
             self.reset_log_limit()
             if limit is not None and server is not None:
                 server.logger.info(server.rtr("mirror_mcsmcdr.command.log.reset_on_stop"))
+
+    def _without_prompt(self, line: str) -> Optional[str]:
+        """
+        ``line`` without what the advanced console of a mirror MCDR writes on a pipe; None if nothing else is left.
+
+        After each line, that console writes its prompt ``>`` on a line of its own, a blank line for each row it keeps
+        below the prompt, and spaces that end up in front of the next line.
+        """
+        if self._after_prompt:
+            if not line:
+                return None
+            line = line.lstrip(" ")
+            self._after_prompt = False
+        if line == ">":
+            self._after_prompt = True
+            return None
+        return line
 
     @staticmethod
     def _format_log_line(line: str) -> RText:
