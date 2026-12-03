@@ -36,6 +36,17 @@ class RecoverOutcome(Enum):
     NOT_FOUND = "not_found"
     FOREIGN_LISTENER = "foreign_listener"
     GONE = "gone"
+    NO_TERMINAL = "no_terminal"
+    CHANGED = "changed"
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    """What the operator was shown before confirming an adoption."""
+
+    identity: ProcessIdentity
+    # For a whole terminal, every process in it; empty otherwise.
+    tree: frozenset[ProcessIdentity] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -44,7 +55,9 @@ class RecoverResult:
     found: tuple[ProcessInfo, ...] = ()
     picked: Optional[ProcessInfo] = None
     console: bool = False
-    identity: Optional[ProcessIdentity] = None
+    reviewed: Optional[Reviewed] = None
+    # For a whole terminal, every process in it, the root first.
+    terminal: tuple[ProcessInfo, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -164,7 +177,7 @@ class ServerController:
         terminal = self._terminal()
         return terminal.forcekill_targets() if terminal is not None else None
 
-    def recover(self, pid: Optional[int], dry_run: bool = False, shown: Optional[ProcessIdentity] = None) -> RecoverResult:
+    def recover(self, pid: Optional[int], dry_run: bool = False, shown: Optional[Reviewed] = None, full: bool = False) -> RecoverResult:
         """
         Adopt the mirror's MCDR (a plain server's Java process) that runs outside the record, such as one started by hand.
 
@@ -172,23 +185,29 @@ class ServerController:
 
         :param pid: Which of the found processes to adopt; None requires exactly one to be found.
         :param dry_run: Only tell whether it would be adopted, reported as ADOPTED if so.
-        :param shown: The identity a dry run returned and the operator confirmed. Only this process is adopted;
-            the outcome is GONE if it is no longer found as it was. Overrides ``pid``; None for no confirmation.
+        :param shown: What a dry run returned and the operator confirmed. Only that process is adopted; the outcome is
+            GONE if it is no longer found as it was, and CHANGED if a process not shown has joined the terminal.
+            Overrides ``pid``; None for no confirmation.
+        :param full: Adopt the terminal the MCDR runs in as well, with everything in it, so that the plugin closes it
+            as it closes a terminal it launched. A mirror adopted without its terminal can be adopted again this way.
         """
         with self._action_lock:
             terminal = self._terminal()
             if terminal is None:
                 return RecoverResult(RecoverOutcome.UNSUPPORTED)
+            tracked: Optional[psutil.Process] = None
             if self.status().evidence.members_alive:
-                return RecoverResult(RecoverOutcome.TRACKED)
-            processes = terminal.find_untracked()
-            found = tuple(process_utils.describe(process, Origin.UNTRACKED) for process in processes)
+                tracked = terminal.adopted_root() if full else None
+                if tracked is None:
+                    return RecoverResult(RecoverOutcome.TRACKED)
+            processes = [tracked] if tracked is not None else terminal.find_untracked()
+            found = tuple(process_utils.describe(process, Origin.UNTRACKED if tracked is None else Origin.ADOPTED) for process in processes)
             if not processes:
                 return RecoverResult(RecoverOutcome.NONE_FOUND)
             if shown is not None:
-                process = next((process for process in processes if process.pid == shown[0]), None)
+                process = next((process for process in processes if process.pid == shown.identity[0]), None)
                 try:
-                    if process is None or process_utils.start_token(process) != shown[1]:
+                    if process is None or process_utils.start_token(process) != shown.identity[1]:
                         return RecoverResult(RecoverOutcome.GONE, found)
                 except psutil.Error:
                     return RecoverResult(RecoverOutcome.GONE, found)
@@ -200,17 +219,35 @@ class ServerController:
                     return RecoverResult(RecoverOutcome.NOT_FOUND, found)
             picked = process_utils.describe(process, Origin.PICKED)
             try:
-                if not terminal.holds_port(process):
+                root, adoption = process, None
+                if full:
+                    located = terminal.terminal_of(process)
+                    if located is None:
+                        return RecoverResult(RecoverOutcome.NO_TERMINAL, found, picked)
+                    root, adoption = located
+                tree = [root, *root.children(recursive=True)]
+                if not terminal.holds_port(tree):
                     return RecoverResult(RecoverOutcome.FOREIGN_LISTENER, found, picked)
+                identities = _identities(tree) if full else frozenset()
+                # Processes shown that have exited since are no reason to refuse, as for a forced kill.
+                if shown is not None and not identities <= shown.tree:
+                    return RecoverResult(RecoverOutcome.CHANGED, found, picked)
                 if dry_run:
-                    identity = (process.pid, process_utils.start_token(process))
-                    return RecoverResult(RecoverOutcome.ADOPTED, found, picked, identity=identity)
-                adoption = terminal.adopt(process)
+                    reviewed = Reviewed((process.pid, process_utils.start_token(process)), identities)
+                    listed: tuple[ProcessInfo, ...] = ()
+                    if full:
+                        known = {member.pid for member in terminal.tracker.live_processes()[0]} if tracked is not None else set()
+                        listed = tuple(process_utils.describe(
+                            member, Origin.PICKED if member.pid == process.pid else Origin.ADOPTED if member.pid in known else Origin.UNTRACKED,
+                        ) for member in tree)
+                    return RecoverResult(RecoverOutcome.ADOPTED, found, picked, reviewed=reviewed, terminal=listed)
+                adoption = terminal.adopt(root, adoption)
             except psutil.Error:
                 return RecoverResult(RecoverOutcome.GONE, found, picked)
             # A start or stop issued before does not describe the adopted mirror.
             self._set_intent(None)
-            return RecoverResult(RecoverOutcome.ADOPTED, found, replace(picked, origin=Origin.ADOPTED), adoption.console is not None)
+            adopted = tuple(process_utils.describe(member, Origin.ADOPTED) for member in tree) if full else ()
+            return RecoverResult(RecoverOutcome.ADOPTED, found, replace(picked, origin=Origin.ADOPTED), adoption.console is not None, terminal=adopted)
 
     def _terminal(self) -> Optional[TerminalProxy]:
         """Return the backend that runs the forced kill, which is the one that tracks the processes."""
@@ -279,3 +316,14 @@ class ServerController:
             return None
         pending = self._PENDING_STATES[intent.action]
         return pending if snapshot.state is pending else None
+
+
+def _identities(processes: list[psutil.Process]) -> frozenset[ProcessIdentity]:
+    """Return the identities of ``processes``, leaving out those that have exited or cannot be read."""
+    found = set()
+    for process in processes:
+        try:
+            found.add((process.pid, process_utils.start_token(process)))
+        except psutil.Error:
+            pass
+    return frozenset(found)

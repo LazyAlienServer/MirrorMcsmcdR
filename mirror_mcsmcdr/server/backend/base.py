@@ -2,7 +2,7 @@ import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import ClassVar, Iterable, Optional
+from typing import ClassVar, Collection, Iterable, Optional
 
 import psutil
 
@@ -247,30 +247,46 @@ class TerminalProxy(ServerBackend, ABC):
             return process_utils.find_mcdr_in(self.path, exclude)
         return process_utils.find_java_in(self.path, exclude, self.java_name)
 
-    def holds_port(self, process: psutil.Process) -> bool:
+    def holds_port(self, tree: Collection[psutil.Process]) -> bool:
         """
-        Whether the port is free or held only by ``process`` and its descendants.
+        Whether the port is free or held only by processes in ``tree``.
 
-        If so, adopting ``process`` takes in the whole mirror.
-
-        :raises psutil.Error: The descendants of ``process`` cannot be read.
+        If so, adopting the root of ``tree`` with its descendants takes in the whole mirror.
         """
         listeners = self.listener.owners()
         if None in listeners:
             return False
-        mirror = {process.pid} | {child.pid for child in process.children(recursive=True)}
-        return listeners <= mirror
+        return listeners <= {process.pid for process in tree}
 
-    def adopt(self, process: psutil.Process) -> Adoption:
+    def adopted_root(self) -> Optional[psutil.Process]:
+        """Return the live root of the tracked mirror if it was adopted without its terminal; None otherwise."""
+        view = self.tracker.observe(self.listener)
+        record = view.record
+        if record is None or record.backend != self.name or record.adoption is None or record.adoption.owned or not view.root_alive:
+            return None
+        return next(live.process for live in view.members if live.member.pid == record.root.pid)
+
+    def terminal_of(self, process: psutil.Process) -> Optional[tuple[psutil.Process, Adoption]]:
         """
-        Record ``process`` and its console as the root of the mirror.
+        Find the terminal that ``process``, a mirror MCDR (Java process of a plain server), runs in.
 
-        ``process`` is a mirror MCDR that runs outside the record.
+        :return: The outermost process of the terminal, which is an ancestor of ``process``, and the adoption
+            that gives the terminal to the plugin; None if there is no such terminal.
+        :raises psutil.Error: The processes cannot be read.
+        """
+        return None
 
-        :return: The console found for ``process``.
+    def adopt(self, process: psutil.Process, adoption: Optional[Adoption] = None) -> Adoption:
+        """
+        Record ``process`` as the root of the mirror, replacing the record.
+
+        :param adoption: For a whole terminal, what :meth:`terminal_of` returned with ``process``;
+            None to adopt a mirror MCDR that runs outside the record, with the console found for it.
+        :return: The adoption recorded.
         :raises psutil.Error: The process is gone or cannot be read.
         """
-        adoption = self._console_of(process)
+        if adoption is None:
+            adoption = self._console_of(process)
         self.tracker.adopt(self.name, self.path, process, adoption)
         return adoption
 

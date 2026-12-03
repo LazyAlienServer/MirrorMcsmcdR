@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from typing import Optional
 
 import psutil
@@ -73,6 +74,14 @@ class LinuxProxy(TerminalProxy):
             break
         return Adoption(None)
 
+    def terminal_of(self, process: psutil.Process) -> Optional[tuple[psutil.Process, Adoption]]:
+        adoption = self._console_of(process)
+        if adoption.session_pid is None:
+            return None
+        # Not found if the mirror has left the session, e.g. through setsid: closing the session would not end it.
+        session = next((parent for parent in process.parents() if parent.pid == adoption.session_pid), None)
+        return (session, replace(adoption, owned=True)) if session is not None else None
+
     def _endpoint_alive(self, view: TreeView) -> bool:
         return view.root_alive and bool(view.console)
 
@@ -100,8 +109,8 @@ class LinuxProxy(TerminalProxy):
         if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
             return self._send_console(result, "!!MCDR server kill")
         view = self.tracker.observe(self.listener)
-        if view.record is not None and view.record.adoption is not None:
-            # An adopted session is not the plugin's to close.
+        if view.record is not None and view.record.adoption is not None and not view.record.adoption.owned:
+            # A session adopted without the mirror's terminal is not the plugin's to close.
             errors = self._kill_all(live.process for live in view.members)
             if errors:
                 raise errors[0]
@@ -111,8 +120,9 @@ class LinuxProxy(TerminalProxy):
 
     def _end(self, targets: KillTargets) -> list[Exception]:
         record = targets.record
-        # Close the plugin's own session through screen, which also removes its socket; leave an adopted one alone.
-        session = record.root.pid if record is not None and record.backend == self.name and record.adoption is None else None
+        # Close the plugin's own session through screen, which also removes its socket; leave one that is not the plugin's alone.
+        owned = record is not None and record.backend == self.name and (record.adoption is None or record.adoption.owned)
+        session = record.root.pid if record is not None and owned else None
         errors = self._kill_all(process for _, process in targets.processes if process.pid != session)
         if session is None:
             return errors

@@ -14,7 +14,7 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
 from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
-from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
+from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, Reviewed, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
 from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, ConfirmationManager
@@ -162,6 +162,9 @@ class MirrorManager:
         builder.arg("pid", Integer)
         builder.command(f"{command_prefix} recover", self.recover)
         builder.command(f"{command_prefix} recover <pid>", self.recover)
+        builder.literal("-a", lambda _: Literal(("-a", "--full")))
+        builder.command(f"{command_prefix} recover -a", lambda source, context: self.recover(source, context, full=True))
+        builder.command(f"{command_prefix} recover -a <pid>", lambda source, context: self.recover(source, context, full=True))
         builder.arg("page", Integer)
         builder.command(f"{command_prefix} history", self.history)
         builder.command(f"{command_prefix} history <page>", self.history)
@@ -660,31 +663,35 @@ class MirrorManager:
             return waited
         return None
 
-    def recover(self, source: CommandSource, context: CommandContext) -> None:
+    def recover(self, source: CommandSource, context: CommandContext, full: bool = False) -> None:
         pid: Optional[int] = context.get("pid")
-        # Filled by the review: adopt the process shown then, even if confirmed later.
-        shown: list[ProcessIdentity] = []
+        # Filled by the review: adopt what was shown then, even if confirmed later.
+        shown: list[Reviewed] = []
         self._run_command(
             "recover",
             source,
-            lambda runtime: self._recover(runtime, source, pid, shown[0] if shown else None),
-            confirm_if=lambda runtime: self._recover_needs_confirm(runtime, source, pid, shown),
+            lambda runtime: self._recover(runtime, source, pid, shown[0] if shown else None, full),
+            confirm_if=lambda runtime: self._recover_needs_confirm(runtime, source, pid, shown, full),
         )
 
-    def _recover_needs_confirm(self, runtime: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: list[ProcessIdentity]) -> Optional[bool]:
+    def _recover_needs_confirm(self, runtime: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: list[Reviewed], full: bool) -> Optional[bool]:
         """
-        Whether adopting must be confirmed. When the MCDR was not named by its pid, it is shown and must be confirmed.
+        Whether adopting must be confirmed. What would be adopted is shown and must be confirmed,
+        unless only an MCDR named by its pid would be.
 
-        :param shown: Receives the identity of the process that would be adopted.
+        :param shown: Receives what would be adopted.
         :return: None if nothing would be adopted, after telling the source why.
         """
         with self._report_api_error(source):
-            result = runtime.controller.recover(pid, dry_run=True)
+            result = runtime.controller.recover(pid, dry_run=True, full=full)
             if not result.ok:
                 self._report_recover_failure(runtime, source, result, pid)
                 return None
-            assert result.picked is not None and result.identity is not None
-            shown.append(result.identity)
+            assert result.picked is not None and result.reviewed is not None
+            shown.append(result.reviewed)
+            if full:
+                self._report_processes(runtime, source, result.terminal, "command.recover.terminal", title=False)
+                return True
             if pid is not None:
                 return False
             self._report_processes(runtime, source, (result.picked,), "command.recover.found", title=False)
@@ -692,7 +699,7 @@ class MirrorManager:
         return None
 
     @new_thread(f"{TITLE}-recover")
-    def _recover(self, checked: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: Optional[ProcessIdentity]) -> None:
+    def _recover(self, checked: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: Optional[Reviewed], full: bool) -> None:
         # A sync must not see the mirror change hands between its stop and restart.
         with self._sync_workflow.hold() as held:
             if not held:
@@ -709,14 +716,14 @@ class MirrorManager:
                 with self._adopt_lock:
                     if self._unloaded:
                         return
-                    result = runtime.controller.recover(pid, shown=shown)
+                    result = runtime.controller.recover(pid, shown=shown, full=full)
                 if not result.ok:
                     self._report_recover_failure(runtime, source, result, pid)
                     return
                 assert result.picked is not None
                 prompt = self.rtr("command.recover.success", title=False).to_legacy_text()
                 self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
-                self._report_processes(runtime, source, (result.picked,), "command.recover.adopted", title=False)
+                self._report_processes(runtime, source, result.terminal or (result.picked,), "command.recover.adopted", title=False)
                 if not result.console:
                     source.reply(self.rtr("command.recover.no_console", title=False))
 

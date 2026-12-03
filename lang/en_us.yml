@@ -52,7 +52,7 @@ mirror_mcsmcdr:
       start: §7{prefix} start §fStart §b{server_name}§f
       stop: §7{prefix} stop [-r|--retry] §fStop §b{server_name}§f
       kill: §7{prefix} kill [-f|--force] §fKill §b{server_name}§f
-      recover: §7{prefix} recover [pid] §fAdopt an untracked §b{server_name}§f
+      recover: §7{prefix} recover [-a|--full] [pid] §fAdopt an untracked §b{server_name}§f; §7-a§f adopts its terminal too
       sync: §7{prefix} sync §fSynchronize §b{server_name}§f
       history: §7{prefix} history [page] §fView synchronization history
       reload: §7{prefix} reload §fReload config of §b{server_name}§f
@@ -112,6 +112,9 @@ mirror_mcsmcdr:
       adopted:
         title: "§eAdopted processes§7:"
         count: "§eAdopted §b{count} §fprocess(es)"
+      terminal:
+        title: "§eProcesses to adopt with the terminal§7:"
+        count: "§eAdopting §b{count} §fprocess(es) with the terminal"
       auto:
         adopted: "§eAdopted an untracked §b{server_name}§e; see the console for details"
         found: "§eFound an untracked §b{server_name}§e and did not adopt it; §7{prefix} recover§e adopts it. See the console for details"
@@ -131,6 +134,8 @@ mirror_mcsmcdr:
         not_found: PID §b{pid}§f is not an untracked {server_type} that can be adopted
         foreign_listener: the port is held by a process outside this {server_type}; nothing was adopted
         gone: the process has exited; nothing was adopted
+        no_terminal: no terminal it runs in was found (a screen session, or a console window shared with other processes); §7{prefix} recover§f adopts the {server_type} alone
+        changed: new processes joined the terminal after the confirmation; nothing was adopted, please run it again
         syncing: syncing; please wait until the sync has finished
     state:
       unknown: status unknown

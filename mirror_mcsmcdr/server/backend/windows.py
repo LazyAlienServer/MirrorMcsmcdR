@@ -1,11 +1,12 @@
 import os
 import subprocess
+from typing import Optional
 
 import psutil
 
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import TerminalProxy
-from mirror_mcsmcdr.server.system_utils.console_utils import has_console, send_console_command
+from mirror_mcsmcdr.server.system_utils.console_utils import console_processes, has_console, send_console_command
 from mirror_mcsmcdr.server.tracker import Adoption, TreeView
 
 
@@ -22,6 +23,19 @@ class WindowsProxy(TerminalProxy):
 
     def _console_of(self, process: psutil.Process) -> Adoption:
         return Adoption("windows" if has_console(process.pid) else None)
+
+    def terminal_of(self, process: psutil.Process) -> Optional[tuple[psutil.Process, Adoption]]:
+        # The window's host (conhost, Windows Terminal, an editor) is never attached to the console, so it is never the root.
+        attached = console_processes(process.pid)
+        if attached is None:
+            return None
+        root = process
+        for parent in process.parents():
+            if parent.pid not in attached:
+                break
+            root = parent
+        # A mirror alone in its console needs no terminal of its own: the plain adoption already ends everything in it.
+        return (root, Adoption("windows", owned=True)) if root.pid != process.pid else None
 
     def _launch(self, result: ActionResult) -> ActionResult:
         if not os.path.exists(self.path):

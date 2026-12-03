@@ -33,7 +33,8 @@ class Adoption:
     """
     How to reach a mirror that the plugin found running instead of launching it.
 
-    Its console belongs to whoever started it: the plugin types into it, but never closes it or ends the processes above the root.
+    Unless :attr:`owned`, its console belongs to whoever started it: the plugin types into it, but never closes it
+    or ends the processes above the root.
     """
 
     # "windows", "screen", or None if there is no usable console.
@@ -41,9 +42,13 @@ class Adoption:
     session_pid: Optional[int] = None
     session_name: Optional[str] = None
     window: Optional[str] = None
+    # The whole terminal was adopted with the mirror: its outermost process is the root, and it is closed like a launch.
+    owned: bool = False
 
     def to_json(self) -> dict[str, Any]:
-        return {"console": self.console, "session_pid": self.session_pid, "session_name": self.session_name, "window": self.window}
+        return {
+            "console": self.console, "session_pid": self.session_pid, "session_name": self.session_name, "window": self.window, "owned": self.owned,
+        }
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "Adoption":
@@ -55,7 +60,11 @@ class Adoption:
         def optional(value: Any, kind: type) -> Any:
             return None if value is None else kind(value)
 
-        return cls(optional(data["console"], str), optional(data["session_pid"], int), optional(data["session_name"], str), optional(data["window"], str))
+        return cls(
+            optional(data["console"], str), optional(data["session_pid"], int), optional(data["session_name"], str), optional(data["window"], str),
+            # Records of earlier versions could only adopt the mirror without its terminal.
+            bool(data.get("owned", False)),
+        )
 
 
 @dataclass(frozen=True)
@@ -65,7 +74,8 @@ class ProcessRecord:
 
     The launch settings are those used for that launch, so a changed config only applies from the next launch.
     The root is the process the plugin spawned; on Linux and Windows it also owns the console that controls the mirror.
-    For an adopted mirror, the root is its MCDR (the Java process of a plain server), and :attr:`adoption` describes its console.
+    For an adopted mirror, the root is its MCDR (the Java process of a plain server), or the terminal it runs in if the
+    whole terminal was adopted, and :attr:`adoption` describes its console.
     """
 
     generation: int
@@ -189,7 +199,7 @@ class ProcessTracker:
 
     def adopt(self, backend: str, launch_path: str, process: psutil.Process, adoption: Adoption) -> None:
         """
-        Record a mirror that runs outside any record, with ``process`` as its root, replacing the previous record.
+        Record a mirror the plugin did not launch, with ``process`` as its root, replacing the previous record.
 
         Its descendants join at the next observation, as for a launch.
 

@@ -52,7 +52,7 @@ mirror_mcsmcdr:
       start: §7{prefix} start §f启动 §b{server_name}§f
       stop: §7{prefix} stop [-r|--retry] §f停止 §b{server_name}§f
       kill: §7{prefix} kill [-f|--force] §f终止 §b{server_name}§f
-      recover: §7{prefix} recover [pid] §f接管未跟踪的 §b{server_name}§f
+      recover: §7{prefix} recover [-a|--full] [pid] §f接管未跟踪的 §b{server_name}§f，§7-a §f连同所在终端一起接管
       sync: §7{prefix} sync §f同步 §b{server_name}§f
       history: §7{prefix} history [page] §f查看同步历史
       reload: §7{prefix} reload §f重载 §b{server_name} §f配置文件
@@ -113,6 +113,9 @@ mirror_mcsmcdr:
       adopted:
         title: "§e已接管的进程§7："
         count: "§e已接管 §b{count} §f个进程"
+      terminal:
+        title: "§e将连同终端一起接管的进程§7："
+        count: "§e将连同终端一起接管 §b{count} §f个进程"
       auto:
         adopted: "§e已自动接管未跟踪的 §b{server_name}§e，详情见控制台"
         found: "§e发现未跟踪的 §b{server_name}§e，未自动接管，可使用 §7{prefix} recover §e接管，详情见控制台"
@@ -132,6 +135,8 @@ mirror_mcsmcdr:
         not_found: PID §b{pid} §f不是可以接管的{server_type}
         foreign_listener: 端口被其他进程占用（不属于这个{server_type}），未接管
         gone: 进程已退出，未接管
+        no_terminal: 没有找到它所在的终端（screen 会话，或与其他进程共用的控制台窗口），可使用 §7{prefix} recover §f只接管{server_type}
+        changed: 确认后终端中出现了新的进程，未接管，请重新执行
         syncing: 正在同步，请等待同步完成
     state:
       unknown: 状态未知
