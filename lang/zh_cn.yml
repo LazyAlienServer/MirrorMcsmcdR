@@ -221,6 +221,7 @@ mirror_mcsmcdr:
       success: 正在停止
       stopped: 已停止
       not_stopped: "§c停止未完成 / §b{server_name} §f{status}"
+      close_failed: "关闭接管的终端时出错：{e}"
       fail:
         unsupported: 当前配置文件不支持 §7stop§f 命令，需要配置 §7'mcsm'§f 或 §7'terminal'
         already_stopping: 进程已在退出，无需再次发送停止指令

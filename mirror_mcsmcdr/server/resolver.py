@@ -36,7 +36,11 @@ class StatusResolver:
             state = ServerState.STOPPED
         elif not (evidence.mcdr_alive or evidence.server_alive or evidence.others_alive):
             # Only the terminal is there: it has not run the command yet, or it is closing after the command ended.
-            if pending is not None:
+            if evidence.terminal_adopted and evidence.endpoint_alive:
+                # A terminal adopted whole stays open when the mirror ends and runs nothing more; the plugin closes it
+                # after a stop and before a start, so a pending stop is over.
+                state = ServerState.STOPPED
+            elif pending is not None:
                 state, detail = pending, pending_detail
             elif evidence.endpoint_alive:
                 # Left behind by a command that failed.

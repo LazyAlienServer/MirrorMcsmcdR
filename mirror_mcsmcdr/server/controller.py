@@ -177,6 +177,16 @@ class ServerController:
         terminal = self._terminal()
         return terminal.forcekill_targets() if terminal is not None else None
 
+    def close_terminal(self) -> list[Exception]:
+        """
+        Close a terminal adopted whole if nothing but the terminal is left of the mirror.
+
+        :return: The errors; nothing to close is no error.
+        """
+        with self._action_lock:
+            terminal = self._terminal()
+            return terminal.close_terminal() if terminal is not None else []
+
     def recover(self, pid: Optional[int], dry_run: bool = False, shown: Optional[Reviewed] = None, full: bool = False) -> RecoverResult:
         """
         Adopt the mirror's MCDR (a plain server's Java process) that runs outside the record, such as one started by hand.

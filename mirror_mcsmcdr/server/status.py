@@ -78,6 +78,8 @@ class Evidence:
     wrapper_alive: Optional[bool] = None
     # Whether the console controlling the tracked processes still exists.
     endpoint_alive: Optional[bool] = None
+    # Whether that console is a terminal adopted whole, which the plugin closes once the mirror has ended.
+    terminal_adopted: Optional[bool] = None
     panel_state: Optional[ServerState] = None
     port: Optional[int] = None
     mcdr_process: Optional[ProcessInfo] = None

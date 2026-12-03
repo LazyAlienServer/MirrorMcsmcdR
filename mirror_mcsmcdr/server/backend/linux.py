@@ -118,6 +118,13 @@ class LinuxProxy(TerminalProxy):
         self._screen(view.record).quit()
         return result
 
+    def _close(self, view: TreeView) -> list[Exception]:
+        try:
+            self._screen(view.record).quit()
+        except ScreenError as error:
+            return [error]
+        return []
+
     def _end(self, targets: KillTargets) -> list[Exception]:
         record = targets.record
         # Close the plugin's own session through screen, which also removes its socket; leave one that is not the plugin's alone.

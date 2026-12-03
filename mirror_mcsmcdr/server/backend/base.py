@@ -144,6 +144,10 @@ class TerminalProxy(ServerBackend, ABC):
     def _start(self, result: ActionResult) -> ActionResult:
         if result.snapshot.state is ServerState.MCDR_ONLY:
             return self._send_console(result, "!!MCDR server start")
+        # Left open when the mirror was stopped from its own console, it would stay beside the new launch.
+        errors = self.close_terminal()
+        if errors:
+            raise errors[0]
         return self._launch(result)
 
     def _stop(self, result: ActionResult) -> ActionResult:
@@ -200,12 +204,31 @@ class TerminalProxy(ServerBackend, ABC):
             others_alive=others_alive,
             wrapper_alive=view.alive(Role.WRAPPER),
             endpoint_alive=view.record is not None and view.record.backend == self.name and self._endpoint_alive(view),
+            terminal_adopted=self._terminal_adopted(view.record),
             port=self.listener.port,
             mcdr_process=process_utils.describe(mcdr.process, origin) if mcdr is not None else None,
             server_process=process_utils.describe(server.process, origin) if server is not None else None,
             child_processes=tuple(process_utils.describe(live.process, origin) for live in view.members if live.member.role is Role.CHILD),
             others_count=sum(live.member.role is Role.OTHER and live is not server for live in view.members) if self.is_mcdr else 0,
         )
+
+    def _terminal_adopted(self, record: Optional[ProcessRecord]) -> bool:
+        return record is not None and record.backend == self.name and record.adoption is not None and record.adoption.owned
+
+    def close_terminal(self) -> list[Exception]:
+        """
+        Close a terminal adopted whole once nothing but its shells is left of the mirror; do nothing otherwise.
+
+        :return: The errors; a terminal that is already gone is no error.
+        """
+        view = self.tracker.observe(self.listener, self._console_exists)
+        if not self._terminal_adopted(view.record) or not view.members or view.alive(Role.MCDR, Role.SERVER, Role.CHILD, Role.OTHER):
+            return []
+        return self._close(view)
+
+    def _close(self, view: TreeView) -> list[Exception]:
+        """Close the terminal of ``view.record``, which was adopted whole, and return the errors."""
+        return self._kill_all(live.process for live in view.members)
 
     def _console_exists(self, record: ProcessRecord) -> Optional[bool]:
         """

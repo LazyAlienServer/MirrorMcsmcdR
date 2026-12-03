@@ -637,6 +637,14 @@ class MirrorManager:
                 tolerate=tolerate,
             )
             if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED:
+                # A terminal adopted whole stays open after the mirror ends.
+                try:
+                    close_errors = runtime.controller.close_terminal()
+                except ScreenError as error:
+                    # Raised while looking at the terminal; the mirror has stopped all the same.
+                    close_errors = [error]
+                for close_error in close_errors:
+                    self.server.logger.warning(self.rtr("command.stop.close_failed", title=False, e=close_error))
                 # A mirror outside the record shows only in a scan, too slow for every check.
                 try:
                     scanned = runtime.controller.status(scan=True)

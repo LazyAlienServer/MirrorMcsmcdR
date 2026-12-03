@@ -220,6 +220,7 @@ mirror_mcsmcdr:
       success: is stopping
       stopped: has stopped
       not_stopped: "§cStop not completed / §b{server_name} §f{status}"
+      close_failed: "Error while closing the terminal adopted with the mirror: {e}"
       fail:
         unsupported: The current config does not support the §7stop§f command; configure §7'mcsm'§f or §7'terminal'
         already_stopping: its processes are already exiting; there is no need to send the stop command again
