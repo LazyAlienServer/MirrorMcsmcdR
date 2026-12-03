@@ -15,15 +15,16 @@ class SyncStatus(str, Enum):
 
 @dataclass(frozen=True)
 class SyncRecord:
+    """One sync in the history; :meth:`to_dict` and :meth:`from_dict` convert it to and from its JSON entry."""
+
     time: str
     operator: str
     status: SyncStatus
     duration: Optional[str] = None
     changed_files_count: int = 0
-    # what the sync skipped by sync.missing; only told by count, as the paths are for the console only
+    # Only a count: the skipped paths go to the console only.
     skipped_count: int = 0
     exception: Optional[str] = None
-    # the pre-sync backup made by the mirror's PrimeBackup, whatever became of the sync afterwards
     backup_id: Optional[int] = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,6 +49,12 @@ class SyncRecord:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SyncRecord":
+        """
+        Parse a JSON entry made by :meth:`to_dict`.
+
+        :raises KeyError: A required key is missing.
+        :raises ValueError: The status is unknown or ``backup_id`` is not an integer.
+        """
         detail = data.get("detail", {})
         backup_id = data.get("backup_id")
         if backup_id is not None and type(backup_id) is not int:
@@ -58,7 +65,7 @@ class SyncRecord:
             status=SyncStatus(data["status"]),
             duration=detail.get("duration"),
             changed_files_count=detail.get("changed_files_count", 0),
-            # a record of an older version holds the target paths it skipped
+            # Records of older versions hold the skipped paths instead.
             skipped_count=detail["skipped_count"] if "skipped_count" in detail else len(detail.get("paths_notfound", [])),
             exception=detail.get("exception"),
             backup_id=backup_id,
@@ -66,8 +73,13 @@ class SyncRecord:
 
 
 class SyncHistory:
+    """The sync history stored as a JSON list, newest first; safe to use from several threads."""
 
     def __init__(self, path: Path, max_count: int) -> None:
+        """
+        :param max_count: How many records to keep; -1 keeps all, 0 keeps none.
+        :raises ValueError: ``max_count`` is not -1 or a non-negative integer.
+        """
         if type(max_count) is not int or max_count < -1:
             raise ValueError("max_history_count must be -1 or a non-negative integer")
         self.path = path
@@ -87,6 +99,7 @@ class SyncHistory:
         return records
 
     def append(self, record: SyncRecord) -> None:
+        """Store ``record`` as the newest entry and drop the oldest beyond ``max_count``."""
         if self.max_count == 0:
             return
         with self.lock:
@@ -100,6 +113,7 @@ class SyncHistory:
             os.replace(temp_path, self.path)
 
     def _read_unlocked(self) -> list[Any]:
+        """Return the stored entries; an unreadable file is moved aside to ``.json.broken``. The caller holds the lock."""
         if not self.path.exists():
             return []
         try:

@@ -12,21 +12,27 @@ from mirror_mcsmcdr.server.tracker import Adoption, ProcessRecord, ProcessTracke
 
 
 class LinuxProxy(TerminalProxy):
+    """Run the mirror in a screen session."""
+
     name = "linux"
     supports = frozenset(Action)
 
     def __init__(self, config: MirrorConfig, tracker: ProcessTracker) -> None:
-        """:raise ScreenMissing: if there is no screen to run; :raise ScreenError: if the terminal name cannot be a screen name"""
+        """
+        :raises ScreenMissing: The screen command is not available.
+        :raises ScreenError: The terminal name cannot be used as a screen session name.
+        :raises re.error: The ``java_name`` setting is not a valid regular expression.
+        """
         super().__init__(config, tracker)
         Screen.require()
-        # refuses a name screen cannot address before anything is launched
+        # Validates the session name before anything is launched.
         Screen(self.terminal_name, self.path)
 
     def _screen(self, record: Optional[ProcessRecord]) -> Screen:
         """
-        The session of the recorded launch, by the name it was launched with, or the window an adopted mirror runs in.
+        The screen of the recorded launch, by its launch name, or the screen window an adopted mirror runs in.
 
-        :raise ScreenError: if the record is not of a launch by this backend, or of an adopted mirror in a screen
+        :raises ScreenError: There is no record, or it is neither a launch by this backend nor an adopted mirror in a screen.
         """
         if record is None or record.backend != self.name:
             raise ScreenError("No screen was launched by this plugin")
@@ -38,14 +44,12 @@ class LinuxProxy(TerminalProxy):
         return Screen(adoption.session_name, record.launch_path, adoption.session_pid, adoption.window or "0")
 
     def _console_exists(self, record: ProcessRecord) -> Optional[bool]:
-        # a launch by another backend, or an adopted mirror outside of screen, has no screen to look for
         if record.backend != self.name or (record.adoption is not None and record.adoption.console != "screen"):
             return False
         return self._screen(record).exists()
 
     def _console_of(self, process: psutil.Process) -> Adoption:
-        # Screen tells what it starts its session and window through STY and WINDOW. A launcher that clears them,
-        # such as sudo, is skipped: the shell above it still has them. The search ends at screen itself.
+        # Screen sets STY and WINDOW for what it starts. Skip launchers that clear them, such as sudo; stop at screen itself.
         try:
             lineage = [process, *process.parents()]
         except psutil.Error:
@@ -79,7 +83,7 @@ class LinuxProxy(TerminalProxy):
         try:
             screen.create(self.command)
         finally:
-            # a session that could not be closed may run the command after all
+            # Even if create() failed: a session that could not be closed may still run the command.
             if screen.pid is not None:
                 self.tracker.register(self.name, self.path, self.command, self.terminal_name, screen.pid)
         return result
@@ -90,16 +94,14 @@ class LinuxProxy(TerminalProxy):
 
     def _kill(self, result: ActionResult) -> ActionResult:
         if not self.is_mcdr:
-            # a plain server has no kill command to be asked with
             return self._forcekill(result)
         if not result.snapshot.evidence.endpoint_alive:
-            # without the screen there is no console to send the kill command to
             return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
         if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
             return self._send_console(result, "!!MCDR server kill")
         view = self.tracker.observe(self.listener)
         if view.record is not None and view.record.adoption is not None:
-            # the session is not the plugin's to close: what runs in it goes instead
+            # An adopted session is not the plugin's to close.
             errors = self._kill_all(live.process for live in view.members)
             if errors:
                 raise errors[0]
@@ -109,7 +111,7 @@ class LinuxProxy(TerminalProxy):
 
     def _end(self, targets: KillTargets) -> list[Exception]:
         record = targets.record
-        # the session itself is closed through screen, which also clears its socket; that of an adopted mirror is left alone
+        # Close the plugin's own session through screen, which also removes its socket; leave an adopted one alone.
         session = record.root.pid if record is not None and record.backend == self.name and record.adoption is None else None
         errors = self._kill_all(process for _, process in targets.processes if process.pid != session)
         if session is None:

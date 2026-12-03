@@ -40,9 +40,7 @@ class SaveWorldConfig(Serializable):
 
 class SyncActionConfig(ActionConfig):
     ensure_server_closed: bool = True
-    # the server is running: stop it before the sync, start it again afterwards
     auto_server_restart: bool = False
-    # only MCDR is running: make it exit before the sync, nothing is started afterwards
     auto_mcdr_stop: bool = False
     save_world: SaveWorldConfig = SaveWorldConfig()
 
@@ -57,7 +55,6 @@ class CommandActionConfig(Serializable):
     status: ActionConfig = ActionConfig()
     start: StartActionConfig = StartActionConfig()
     stop: StopActionConfig = StopActionConfig(require_confirm=True)
-    # the longest gap in seconds between two full checks while waiting for the status to change
     check_status_interval: int = 5
     kill: ActionConfig = ActionConfig(require_confirm=True)
     sync: SyncActionConfig = SyncActionConfig(require_confirm=True)
@@ -65,7 +62,7 @@ class CommandActionConfig(Serializable):
     confirm: ConfirmActionConfig = ConfirmActionConfig()
 
     def requires_confirm(self, command: str) -> bool:
-        # a command without an action config, such as recover, asks for a confirmation by itself where it needs one
+        # A command without an action config, such as recover, confirms by itself where needed.
         action: Optional[ActionConfig] = getattr(self, command, None)
         return action is not None and action.require_confirm
 

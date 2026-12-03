@@ -12,6 +12,7 @@ from mirror_mcsmcdr.server.status import Evidence, ServerState
 
 
 class MCSManagerProxyError(Exception):
+    """An error reply from the MCSManager panel, with its message translated."""
 
     def __init__(self, req: Response) -> None:
         error = json.loads(req.text)
@@ -22,12 +23,13 @@ class MCSManagerProxyError(Exception):
         super().__init__(ServerInterface.si().rtr(f"mirror_mcsmcdr.mcsm.error.{req.status_code}", error=error).to_plain_text())
 
 
-# A request that failed, or a panel that answered with something other than its API, which may pass by the next request.
-# A failed request names its URL, and the API key with it: its text is for the console only
+# Transient errors. A failed request's message contains the URL with the API key, so show it on the console only.
 REQUEST_ERRORS: tuple[type[Exception], ...] = (MCSManagerProxyError, requests.RequestException, json.JSONDecodeError)
 
 
 class MCSManagerProxy(ServerBackend):
+    """Control the mirror through the MCSManager panel API."""
+
     supports = frozenset({Action.START, Action.STOP, Action.KILL})
 
     _PANEL_STATES = {
@@ -37,7 +39,6 @@ class MCSManagerProxy(ServerBackend):
         2: ServerState.STARTING,
         3: ServerState.RUNNING,
     }
-    # seconds a request may take; without a limit, a panel that stops answering would hold up whoever waits on it
     _REQUEST_TIMEOUT = 10
 
     def __init__(self, config: MCSMConfig) -> None:
@@ -45,6 +46,11 @@ class MCSManagerProxy(ServerBackend):
         self.params = {"uuid": config.uuid, "remote_uuid": config.remote_uuid, "apikey": config.apikey}
 
     def _request(self, path: str) -> Any:
+        """
+        GET ``path`` from the panel and return the parsed JSON reply.
+
+        :raises MCSManagerProxyError: The panel answered with a status other than 200.
+        """
         req: Response = requests.get(url=self.url + path, params=self.params, timeout=self._REQUEST_TIMEOUT)
         if req.status_code != 200:
             raise MCSManagerProxyError(req)

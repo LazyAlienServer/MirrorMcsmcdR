@@ -13,11 +13,17 @@ class Translator(Protocol):
 
 
 def rtr(key: str, title: bool = True, **kwargs: Any) -> RTextBase:
+    """
+    Translate ``key`` within this plugin's translations.
+
+    :param title: Whether to put the plugin title in front.
+    """
     text = ServerInterface.si().rtr(f"{PLUGIN_ID}.{key}", **kwargs)
     return RTextList(REPLY_TITLE + " ", text) if title else text
 
 
-def help_msg(server_name, prefix):
+def help_msg(server_name: str, prefix: str) -> RTextList:
+    """The help text for the commands under ``prefix``; each line runs its command when clicked."""
     server = ServerInterface.psi()
     msg = RTextList(server.rtr(PLUGIN_ID+".command.help.info", TITLE=TITLE, VERSION=server.get_self_metadata().version))
     for command in ["help", "reload", "status", "start", "stop", "kill", "recover", "sync", "history", "log", "input"]:
@@ -25,7 +31,6 @@ def help_msg(server_name, prefix):
     return msg
 
 
-# Refusals whose status alone does not tell what to do instead, as command.<command>.hint.<state>
 _HINTS = {
     "start": {"stopping"},
     "stop": {"starting"},
@@ -34,12 +39,12 @@ _HINTS = {
 
 
 def status_key(snapshot: StatusSnapshot) -> str:
-    """The translation key describing what matters most about the status."""
+    """The translation key for what matters most about the status."""
     return f"command.{'anomaly' if snapshot.anomalies else 'state'}.{snapshot.label}"
 
 
 def detail_lines(tr: Translator, snapshot: StatusSnapshot) -> list[RTextBase]:
-    """Why the status is what it is and what can be done; nothing for a plain running or stopped one."""
+    """Why the status is what it is and what can be done; empty for a plain running or stopped server."""
     if snapshot.detail is None:
         return []
     detail = tr(f"command.detail.{snapshot.detail.value}", title=False).to_legacy_text()
@@ -47,7 +52,7 @@ def detail_lines(tr: Translator, snapshot: StatusSnapshot) -> list[RTextBase]:
 
 
 def refusal_lines(tr: Translator, command: str, snapshot: StatusSnapshot) -> list[RTextBase]:
-    """The reply to ``command`` refused for the status: the status, its detail and what to do instead."""
+    """The reply to ``command`` refused because of the status: the status, its detail and what to do instead."""
     lines = [tr("command._execute.fail", prompt=tr(status_key(snapshot), title=False).to_legacy_text())]
     lines += detail_lines(tr, snapshot)
     if not snapshot.anomalies and snapshot.state.value in _HINTS.get(command, ()):
@@ -56,15 +61,14 @@ def refusal_lines(tr: Translator, command: str, snapshot: StatusSnapshot) -> lis
 
 
 def rejection_lines(tr: Translator, command: str, result: ActionResult) -> list[RTextBase]:
-    """The reply to ``command`` that was not carried out."""
+    """The reply to ``command`` when it was not carried out."""
     outcome = result.outcome
     if outcome in (ActionResult.Outcome.WRONG_STATE, ActionResult.Outcome.ANOMALY):
         return refusal_lines(tr, command, result.snapshot)
     if outcome is ActionResult.Outcome.UNSUPPORTED:
-        # with a panel, a kill is supported but a forced one is not, so it is told apart
+        # With a panel, kill is supported but forcekill is not.
         key = f"command.{command}.fail.unsupported" + ("_force" if result.action is Action.FORCEKILL else "")
     elif outcome is ActionResult.Outcome.ALREADY_STOPPING:
-        # what it is exiting from, and what to do if it never gets there
         prompt = tr("command.stop.fail.already_stopping", title=False).to_legacy_text()
         return [tr("command._execute.fail", prompt=prompt), *detail_lines(tr, result.snapshot)]
     else:

@@ -18,16 +18,16 @@ from mirror_mcsmcdr.server import Action, ServerState, StatusSnapshot, WaitEnd
 
 
 class _SyncRefused(Exception):
-    """The sync stopped for a reason that has been reported already; it is recorded as failed."""
+    """The sync stopped for a reason that has already been reported; the sync is recorded as failed."""
 
 
 def describe_backup_error(tr: Translator, error: BackupError) -> RTextBase:
-    """Why there is no backup, in words that may be shown in game."""
+    """Say why there is no backup, in words that may be shown in game."""
     return tr(f"command.sync.backup.reason.{error.reason}", title=False, **error.kwargs)
 
 
 def backup_error_console_lines(tr: Translator, error: BackupError) -> list[RTextBase]:
-    """What only the console may see of ``error``: the paths it is about, and what the command line tool printed."""
+    """Return what only the console may see of ``error``: the paths it names and what the command line tool printed."""
     lines = []
     if error.detail:
         lines.append(tr("command.sync.backup.detail", title=False, detail=error.detail))
@@ -45,9 +45,10 @@ def format_duration(seconds: float) -> str:
 
 def _shown_reason(error: Exception) -> str:
     """
-    What the history keeps of an unexpected error; ``history`` shows it in game, so no path may be in it.
+    Return what the history keeps of an unexpected error.
 
-    Only the kind of error, and for a failed file operation what failed; the whole error goes to the console.
+    The history is shown in game, so this must not contain a path: only the error type,
+    plus the OS error message for a failed file operation. The whole error goes to the console.
     """
     if isinstance(error, OSError) and error.strerror:
         return f"{type(error).__name__}: {error.strerror}"
@@ -55,7 +56,7 @@ def _shown_reason(error: Exception) -> str:
 
 
 class SaveWorldWaiter:
-    """Lets a sync wait until the server console reports that the world has been saved."""
+    """Lets a sync wait until the server output reports that the world has been saved."""
 
     def __init__(self) -> None:
         self._pattern: Optional[Pattern[str]] = None
@@ -67,12 +68,19 @@ class SaveWorldWaiter:
         self._pattern = pattern
 
     def wait(self, timeout: float) -> bool:
+        """
+        Wait for the save message, then stop watching.
+
+        :param timeout: Seconds to wait.
+        :return: Whether the message arrived in time.
+        """
         try:
             return self._saved.wait(timeout)
         finally:
             self._pattern = None
 
     def on_server_output(self, content: str) -> None:
+        """Feed one line of server output."""
         pattern = self._pattern
         if pattern is not None and pattern.match(content):
             self._saved.set()
@@ -82,8 +90,8 @@ class SyncWorkflow:
     """
     Synchronizes the world of the source server to the mirror server.
 
-    Whoever uses or replaces a runtime for syncing, or starts the mirror by hand, has to :meth:`hold` the workflow meanwhile.
-    This keeps syncs from overlapping, keeps a reload from swapping the runtime under a running sync,
+    Code that uses or replaces a runtime for syncing, or starts the mirror by hand, must :meth:`hold` the workflow while doing so.
+    This keeps syncs from overlapping, keeps a reload from replacing the runtime during a sync,
     and keeps a manual start from launching the mirror while a sync stops it, copies into it or restarts it.
     """
 
@@ -94,11 +102,12 @@ class SyncWorkflow:
         self._save_waiter = SaveWorldWaiter()
 
     def on_server_output(self, content: str) -> None:
+        """Feed one line of server output, to detect the end of a world save."""
         self._save_waiter.on_server_output(content)
 
     @contextmanager
     def hold(self) -> Iterator[bool]:
-        """Claim the workflow without blocking; yields False if it is already held."""
+        """Claim the workflow without blocking; yield False if it is already held."""
         acquired = self._lock.acquire(blocking=False)
         try:
             yield acquired
@@ -110,13 +119,12 @@ class SyncWorkflow:
         """
         Run a sync and record its result in the history; the caller must :meth:`hold` the workflow.
 
-        :param on_server_stopped: called once a running mirror server has been stopped for this sync.
-            The caller then has to start it again, whatever happens to the sync afterwards.
-            An MCDR that ran without a server is made to exit without this call: nothing is to be started again
+        :param on_server_stopped: Called once a running mirror server has been stopped for this sync.
+            The caller must then start it again, whatever happens to the sync afterwards.
+            An MCDR that ran without a server is made to exit without this call, since there is nothing to restart.
         """
         started_at = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         record: Optional[SyncRecord] = None
-        # set as soon as the backup exists, so that every record of this sync carries it
         backup_id: Optional[int] = None
         try:
             targets = self._targets(runtime)
@@ -134,7 +142,7 @@ class SyncWorkflow:
         except Exception as e:
             self._server.broadcast(self._tr("command.sync.error"))
             if isinstance(e, OSError):
-                # a file the sync could not touch (permission, lock, full disk): the trace would only point at the copy loop
+                # The trace would only point at the copy loop.
                 self._server.logger.error(f"{type(e).__name__}: {e}")
             else:
                 self._server.logger.error(e, exc_info=e)
@@ -145,31 +153,32 @@ class SyncWorkflow:
 
     def _targets(self, runtime: MirrorRuntime) -> list[str]:
         """
-        Where the sync copies into, settled before the mirror is stopped for it.
+        Return the directories the sync copies into, settled before the mirror is stopped.
 
-        :raise _SyncRefused: if they cannot be told
+        :raises _SyncRefused: The targets cannot be determined.
         """
         try:
             return sync_targets(runtime.config)
         except MCDRConfigError as e:
             message = self._tr("command.sync.fail.target")
             self._server.broadcast(message)
-            # it names the path
+            # It names a path, so console only.
             self._server.logger.warning(str(e))
             raise _SyncRefused(message.to_plain_text()) from e
 
     def _plan(self, runtime: MirrorRuntime, source_path: str, targets: list[str]) -> SyncPlan:
         """
-        Settle what to copy where and refuse, before the mirror is stopped, a sync that misses what it must not miss,
-        would destroy what it should copy, or would delete what it was not told to touch.
-        What is skipped is told here as well, as only now is it known.
+        Settle what to copy where, before the mirror is stopped.
 
-        :raise _SyncRefused: if it would
+        Refuse a sync that misses a required path, would destroy what it copies from,
+        or would delete what it was not told to touch. Also report what is skipped, as only now is it known.
+
+        :raises _SyncRefused: The sync is refused.
         """
         plan = runtime.world_sync.plan(source_path, targets)
         unreadable = plan.selection.unreadable
         if unreadable:
-            # what is missing or selected cannot be told from what cannot be read
+            # Missing or selected paths cannot be told apart from unreadable ones.
             message = self._tr("command.sync.fail.source_unreadable", count=len(unreadable))
             self._server.broadcast(message)
             for path, reason in unreadable:
@@ -197,7 +206,7 @@ class SyncWorkflow:
                 self._server.logger.warning(self._tr("command.sync.fail.clash_path", title=False, source=source_entry, target=target_entry))
             raise _SyncRefused(message.to_plain_text())
         if plan.empty:
-            # an empty sync would look like one that found nothing changed
+            # An empty sync would look like one that found nothing changed.
             message = self._tr("command.sync.fail.nothing")
             self._server.broadcast(message)
             self._log_missing(plan.skipped)
@@ -208,23 +217,24 @@ class SyncWorkflow:
         return plan
 
     def _log_missing(self, missing: tuple[MissingPath, ...]) -> None:
-        # they name paths, so they are for the console only
+        # They name paths, so console only.
         for item in missing:
             self._server.logger.warning(self._tr(f"command.sync.missing.{item.kind}", title=False, **item.kwargs))
 
     def _ensure_server_closed(self, runtime: MirrorRuntime, source: CommandSource, on_server_stopped: Callable[[], None]) -> bool:
         """
-        :return: whether the sync may proceed
+        Make sure the mirror is not running, stopping it if the config allows.
+
+        :return: Whether the sync may proceed.
         """
         config = runtime.config.command.action.sync
         if not config.ensure_server_closed:
             return True
         controller = runtime.controller
-        # a mirror running outside the record would have its files changed under it
+        # Scan as well: a mirror started without the plugin knowing would have its files changed under it.
         snapshot = controller.status(scan=True)
         if snapshot.safe_to_modify():
             return True
-        # a running server is restarted after the sync; an MCDR without a server is only told to exit, nothing was running
         restart = snapshot.is_exactly(ServerState.RUNNING)
         exit_mcdr = snapshot.is_exactly(ServerState.MCDR_ONLY)
         if not ((restart and config.auto_server_restart) or (exit_mcdr and config.auto_mcdr_stop)):
@@ -244,8 +254,8 @@ class SyncWorkflow:
                 StatusSnapshot.safe_to_modify,
                 timeout=action.stop.timeout,
                 interval=action.check_status_interval,
-                # A listener the plugin did not start does not go away by waiting.
-                # A panel reports an instance busy as unknown, which it is only for a while
+                # Give up on an unknown state: a listener the plugin did not start does not go away by waiting.
+                # A panel reports a busy instance as unknown only for a while, so keep waiting then.
                 give_up=lambda status: status.state is ServerState.UNKNOWN and status.evidence.panel_state is None,
             )
             snapshot = waited.snapshot
@@ -254,19 +264,18 @@ class SyncWorkflow:
                     on_server_stopped()
                 return True
         self._server.broadcast(self._tr("command.sync.auto_restart.fail", status=self._tr(status_key(snapshot), title=False)))
-        # what it is still waiting for
         for line in detail_lines(self._tr, snapshot):
             source.reply(line)
         return False
 
     def _back_up(self, backup: MirrorBackup, plan: SyncPlan, operator: str) -> Optional[int]:
         """
-        Back the mirror up with its PrimeBackup, located from scratch: nothing found earlier is trusted.
+        Back the mirror up with its PrimeBackup, located again from scratch: nothing found earlier is trusted.
 
-        What is backed up and checked is what the plan overwrites: its existing targets and the paths it copies into them.
+        Only what the plan overwrites is backed up and checked: its existing targets and the paths it copies into them.
 
-        :return: the id of the backup, None if no target holds any of the paths yet
-        :raise _SyncRefused: there is no backup, so there must be no sync
+        :return: The id of the backup; None if no target holds any of the paths yet.
+        :raises _SyncRefused: There is no backup, so there must be no sync.
         """
         try:
             resolved = backup.resolve(plan.existing_targets, plan.selection.paths)
@@ -279,6 +288,7 @@ class SyncWorkflow:
             raise self._refuse("failed" if isinstance(e, BackupFailed) else "unavailable", e) from e
 
     def _ensure_stopped(self, runtime: MirrorRuntime) -> None:
+        """:raises BackupUnavailable: The mirror is not stopped."""
         snapshot = runtime.controller.status(scan=True)
         if not snapshot.safe_to_modify():
             raise BackupUnavailable("mirror_not_stopped", status=self._tr(status_key(snapshot), title=False).to_legacy_text())
@@ -292,11 +302,16 @@ class SyncWorkflow:
         return _SyncRefused(reason.to_plain_text())
 
     def _sync_world(self, runtime: MirrorRuntime, plan: SyncPlan, started_at: str, operator: str, backup_id: Optional[int]) -> SyncRecord:
+        """
+        Save the source world and copy it to the mirror.
+
+        :raises _SyncRefused: The mirror started meanwhile, or a source path vanished.
+        """
         self._server.broadcast(self._tr("command.sync.success"))
         started = time.time()
         sync_config = runtime.config.command.action.sync
         self._save_world(sync_config.save_world, runtime.save_world_regex)
-        # the backup and the save took a while; a mirror started meanwhile holds newer data than the backup
+        # The backup and the save took a while; a mirror started meanwhile holds newer data than the backup.
         if runtime.backup is not None and sync_config.ensure_server_closed:
             try:
                 self._ensure_stopped(runtime)
@@ -326,6 +341,7 @@ class SyncWorkflow:
         )
 
     def _save_world(self, config: SaveWorldConfig, saved_pattern: Pattern[str]) -> None:
+        """Save the source world and wait, up to the configured time, for the server to report it saved."""
         if config.turn_off_auto_save:
             self._server.execute(config.commands.auto_save_off)
         self._save_waiter.begin(saved_pattern)

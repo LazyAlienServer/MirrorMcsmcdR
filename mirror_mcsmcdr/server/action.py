@@ -38,15 +38,10 @@ class ActionResult:
         UNSUPPORTED = "unsupported"
         PATH_NOT_FOUND = "path_not_found"
         FORCE_REQUIRED = "force_required"
-        # a forced kill found nothing to kill
         NO_TARGET = "no_target"
-        # a forced kill was refused: something holds the port whose pid cannot be read
         UNREADABLE_LISTENER = "unreadable_listener"
-        # a forced kill was refused: what it would end is no longer what was listed to the operator
         TARGETS_CHANGED = "targets_changed"
-        # the console did not take the input, although the status still allows the action
         CONSOLE_INPUT_FAILED = "console_input_failed"
-        # a retried stop was refused: the processes are on their way out already
         ALREADY_STOPPING = "already_stopping"
 
     action: Action
@@ -54,11 +49,11 @@ class ActionResult:
     outcome: Outcome = Outcome.ACCEPTED
 
     ALLOWED_STATES: ClassVar[dict[Action, frozenset[ServerState]]] = {
-        # in MCDR_ONLY, through the console of the MCDR that is still there
+        # In MCDR_ONLY, the start goes through the console of the MCDR that is still running.
         Action.START: frozenset({ServerState.STOPPED, ServerState.MCDR_ONLY}),
         Action.STOP: frozenset({ServerState.RUNNING, ServerState.MCDR_ONLY}),
         Action.KILL: frozenset({ServerState.STARTING, ServerState.RUNNING, ServerState.STOPPING, ServerState.MCDR_ONLY}),
-        # the way out of a status that cannot be told
+        # The way out of a status that cannot be determined.
         Action.FORCEKILL: frozenset({
             ServerState.STARTING, ServerState.RUNNING, ServerState.STOPPING, ServerState.MCDR_ONLY, ServerState.UNKNOWN,
         }),
@@ -66,9 +61,10 @@ class ActionResult:
 
     @classmethod
     def check(cls, action: Action, snapshot: StatusSnapshot) -> "ActionResult":
+        """Decide whether ``action`` may go ahead in the status ``snapshot``."""
         result = cls(action, snapshot)
         if snapshot.anomalies:
-            # an anomaly can only be cleaned up, whatever the state says; without a console, only by force
+            # An anomaly can only be cleaned up, whatever the state is. Without a console, only a forced kill can do it.
             allowed = {Action.FORCEKILL} if Anomaly.ORPHAN_PROCESS in snapshot.anomalies else TERMINATIONS
             return result if action in allowed else result.reject(cls.Outcome.ANOMALY)
         if snapshot.state in cls.ALLOWED_STATES[action]:
@@ -76,6 +72,7 @@ class ActionResult:
         return result.reject(cls.Outcome.WRONG_STATE)
 
     def reject(self, outcome: Outcome) -> "ActionResult":
+        """Return a copy of this result with ``outcome`` instead."""
         return replace(self, outcome=outcome)
 
     @property

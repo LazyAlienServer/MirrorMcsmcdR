@@ -26,17 +26,18 @@ class SubprocessProxy(TerminalProxy):
         self.console_log_enabled = config.terminal.console_log
         self.console_log_limit: Optional[int] = None
         self._output_count = 0
-        # whether the line before was the prompt of the mirror's advanced console
+        # The previous line was the mirror MCDR's advanced console prompt.
         self._after_prompt = False
         self._output_thread: Optional[Thread] = None
         self._stop_event = Event()
 
     @property
     def alive(self) -> bool:
+        """Whether the child process this proxy launched is still running."""
         return self.process is not None and self.process.poll() is None
 
     def _endpoint_alive(self, view: TreeView) -> bool:
-        # the pipes of the child process, which only the proxy that launched it holds
+        # Only the proxy that launched the child holds its pipes.
         process = self.process
         return view.root_alive and process is not None and view.record is not None and process.pid == view.record.root.pid
 
@@ -64,7 +65,7 @@ class SubprocessProxy(TerminalProxy):
             encoding="utf-8",
             errors="replace",
             bufsize=1,
-            # its own process group, so that the shell can be signalled together with the server it launched
+            # Own process group, so killpg also reaches the server the shell launched.
             start_new_session=sys.platform != "win32",
         )
         self._output_thread = Thread(
@@ -84,21 +85,21 @@ class SubprocessProxy(TerminalProxy):
 
     def _kill(self, result: ActionResult) -> ActionResult:
         if not self.is_mcdr:
-            # a plain server has no kill command to be asked with
             return self._forcekill(result)
         if not result.snapshot.evidence.endpoint_alive:
-            # without the pipes there is no console to send the kill command to
             return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
         if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
             return self._send_console(result, "!!MCDR server kill")
-        # before the port opens, MCDR may not be reading its console yet: everything launched goes at once
+        # Before the port opens, MCDR may not read its console yet.
         self._reap()
         return result
 
     def forcekill(self) -> None:
         """
-        Kill what this proxy launched, and wait until the child process is gone; for a reload or an unload,
-        after which nothing could reach its pipes any more. A mirror it did not launch, adopted ones included, is left running.
+        Kill what this proxy launched and wait until the child process has exited.
+
+        For a plugin reload or unload, after which nothing could reach the child's pipes.
+        A mirror this proxy did not launch, including an adopted one, keeps running.
         """
         process = self.process
         if process is None:
@@ -115,6 +116,7 @@ class SubprocessProxy(TerminalProxy):
         return errors
 
     def _reap(self) -> None:
+        """Kill the child's process tree, wait for the child to exit and clear its state."""
         process = self.process
         if process is None:
             return
@@ -124,9 +126,13 @@ class SubprocessProxy(TerminalProxy):
 
     @staticmethod
     def _signal_tree(process: subprocess.Popen, force: bool) -> None:
-        """Signal the launching shell and everything below it; the server is a child of that shell."""
+        """
+        Signal the launching shell and everything below it; the server is a child of that shell.
+
+        :param force: Send SIGKILL instead of SIGTERM.
+        """
         if sys.platform == "win32":
-            # Windows has no graceful signal for a process tree
+            # Windows has no graceful tree signal; taskkill always forces.
             subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
             return
         try:
@@ -164,10 +170,12 @@ class SubprocessProxy(TerminalProxy):
 
     def _without_prompt(self, line: str) -> Optional[str]:
         """
-        ``line`` without what the advanced console of a mirror MCDR writes on a pipe; None if nothing else is left.
+        Strip what the advanced console of a mirror MCDR adds on a pipe from ``line``.
 
-        After each line, that console writes its prompt ``>`` on a line of its own, a blank line for each row it keeps
-        below the prompt, and spaces that end up in front of the next line.
+        After each line, that console writes its prompt ``>`` on a line of its own,
+        one blank line for each row it keeps below the prompt, and spaces that end up before the next line.
+
+        :return: The remaining text; None if nothing is left.
         """
         if self._after_prompt:
             if not line:
@@ -184,6 +192,11 @@ class SubprocessProxy(TerminalProxy):
         return RText(f"§7{line}")
 
     def send_command(self, cmd: str) -> bool:
+        """
+        Write ``cmd`` as one line to the child's stdin.
+
+        :return: Whether it was written; False if the child is not running or its stdin is closed.
+        """
         process = self.process
         if process is None or process.poll() is not None or process.stdin is None:
             return False
@@ -198,6 +211,7 @@ class SubprocessProxy(TerminalProxy):
         self.console_log_enabled = enabled
 
     def set_console_log_limit(self, limit: int) -> None:
+        """Show at most the next ``limit`` console lines, whether or not console logging is on."""
         self.console_log_limit = limit
         self._output_count = 0
 

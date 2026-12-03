@@ -1,4 +1,4 @@
-from typing import Tuple
-
-ChunkIndex = Tuple[int, int]
-RegionIndex = Tuple[int, int]
+# Chunk coordinates (x, z), in chunks.
+ChunkIndex = tuple[int, int]
+# Region coordinates (x, z); a region holds 32 x 32 chunks.
+RegionIndex = tuple[int, int]

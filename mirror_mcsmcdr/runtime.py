@@ -14,10 +14,12 @@ from mirror_mcsmcdr.sync.backup import MirrorBackup
 
 def sync_targets(config: MirrorConfig) -> list[str]:
     """
-    The directories a sync copies into: as configured, or else the server directory under ``root_path``,
-    which for an MCDR is its ``working_directory``. Read anew on every call, as the mirror's own config may change.
+    The directories a sync copies into.
 
-    :raise MCDRConfigError: if the mirror's MCDR config has to be read and cannot be
+    These are the configured targets, or else the server directory under ``root_path``.
+    For an MCDR that is its ``working_directory``, read on every call because the mirror's MCDR config may change.
+
+    :raises MCDRConfigError: The mirror's MCDR config has to be read and cannot be.
     """
     target = config.sync.target
     targets = [path for path in ([target] if isinstance(target, str) else target) if path]
@@ -34,17 +36,22 @@ def sync_targets(config: MirrorConfig) -> list[str]:
 
 def sync_source(config: MirrorConfig, working_directory: str) -> str:
     """
-    The directory a sync copies from: as configured, or else ``working_directory``, that of the MCDR running this plugin.
-    Taken anew for every sync, as that MCDR may reload its config and start its server elsewhere.
+    The directory a sync copies from: the configured source, or else ``working_directory``.
+
+    :param working_directory: The working directory of the MCDR running this plugin. Pass it anew for every sync,
+        because that MCDR may reload its config and start its server elsewhere.
     """
     return config.sync.source or working_directory
 
 
 def advanced_console_config(config: MirrorConfig) -> Optional[Path]:
     """
-    The config of the mirror's MCDR if it turns on the advanced console, as MCDR does by default; None otherwise,
-    or if the config cannot be read. Over a pipe that console writes its prompt and blank lines after every line
-    on Linux, and fails with an error in the mirror's log on Windows.
+    The path of the mirror's MCDR config if it enables the advanced console, which MCDR does by default.
+
+    Over a pipe, that console writes its prompt and blank lines after every line on Linux,
+    and fails with an error in the mirror's log on Windows.
+
+    :return: None if the advanced console is off, the mirror is no MCDR, or the config cannot be read.
     """
     if not config.is_mcdr:
         return None
@@ -61,8 +68,8 @@ class MirrorRuntime:
     """
     Everything a mirror manager derives from one config.
 
-    Built in one step and swapped as a whole on reload, so a config that fails to build
-    never leaves the manager with a mix of old and new objects.
+    Built in one step and swapped as a whole on reload,
+    so a config that fails to build never leaves the manager with a mix of old and new objects.
     """
 
     config: MirrorConfig
@@ -70,13 +77,17 @@ class MirrorRuntime:
     world_sync: ClassicWorldSynchronizer
     history: SyncHistory
     save_world_regex: Pattern[str]
-    # proxies that are enabled but could not be set up; they stay unusable, the rest still work
     proxy_errors: tuple[ProxySettingException, ...]
-    # None while the pre-sync backup is disabled
     backup: Optional[MirrorBackup]
 
     @classmethod
     def build(cls, config: MirrorConfig, data_path: Path, tracker: ProcessTracker) -> "MirrorRuntime":
+        """
+        Build everything derived from ``config``.
+
+        :param data_path: The directory for this manager's data, such as the sync history.
+        :raises ValueError: ``root_path`` is empty, or a sync pattern is invalid.
+        """
         if not config.root_path:
             raise ValueError("root_path must not be empty")
         sync = config.sync
@@ -101,10 +112,11 @@ class MirrorRuntime:
         backup = config.sync.backup
         if not backup.enable:
             return None
-        # a plain server has no MCDR, so no PrimeBackup of its own
+        # A plain server has no MCDR, hence no PrimeBackup.
         mcdr_path = config.root_path if config.is_mcdr else None
         return MirrorBackup(mcdr_path, [*config.sync.ignore_patterns, *config.sync.retain_patterns], backup.timeout)
 
     @property
     def subprocess_terminal(self) -> Optional[SubprocessProxy]:
+        """The proxy that runs the mirror as a subprocess of this MCDR; None if there is none."""
         return next((backend for backend in self.controller.backends if isinstance(backend, SubprocessProxy)), None)

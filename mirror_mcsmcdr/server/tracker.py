@@ -14,13 +14,9 @@ from mirror_mcsmcdr.server.system_utils.port_utils import PortListener
 
 class Role(Enum):
     MCDR = "mcdr"
-    # the process MCDR runs as the server, and everything below it
     SERVER = "server"
-    # what MCDR launched while the server is not told apart yet; it is all taken for the server
     CHILD = "child"
-    # the terminal and shell a launch command runs in
     WRAPPER = "wrapper"
-    # anything else, including what MCDR launched besides the server
     OTHER = "other"
 
 
@@ -29,21 +25,19 @@ class Member:
     pid: int
     token: str
     role: Role
-    # whether it has been seen listening on the configured port: a server that closes the port after that is on its way out
     listened: bool = False
 
 
 @dataclass(frozen=True)
 class Adoption:
     """
-    How a mirror the plugin found running, rather than launched, is reached.
+    How to reach a mirror that the plugin found running instead of launching it.
 
-    Its console belongs to whoever started it: the plugin types into it, but never closes it or ends what runs above the root.
+    Its console belongs to whoever started it: the plugin types into it, but never closes it or ends the processes above the root.
     """
 
-    # "windows" for the console the root runs in, "screen" for a screen window; None if there is no console to use
+    # "windows", "screen", or None if there is no usable console.
     console: Optional[str]
-    # for screen: the session, by pid and name, and the window the root runs in
     session_pid: Optional[int] = None
     session_name: Optional[str] = None
     window: Optional[str] = None
@@ -53,7 +47,11 @@ class Adoption:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "Adoption":
-        """:raise KeyError, TypeError, ValueError: if ``data`` is not an adoption"""
+        """
+        Parse an adoption written by :meth:`to_json`.
+
+        :raises KeyError, TypeError, ValueError: ``data`` is not an adoption.
+        """
         def optional(value: Any, kind: type) -> Any:
             return None if value is None else kind(value)
 
@@ -63,25 +61,22 @@ class Adoption:
 @dataclass(frozen=True)
 class ProcessRecord:
     """
-    What the plugin launched or adopted last, as it is kept across plugin reloads.
+    The last launch or adoption of the plugin, kept across plugin reloads.
 
-    The launch settings are those of that launch, so that a changed config applies from the next launch on.
-    The root is the process the plugin spawned; on Linux and Windows it is also the console the mirror is controlled through.
-    For an adopted mirror, the root is its MCDR (the Java process of a plain server), and :attr:`adoption` tells its console.
+    The launch settings are those used for that launch, so a changed config only applies from the next launch.
+    The root is the process the plugin spawned; on Linux and Windows it also owns the console that controls the mirror.
+    For an adopted mirror, the root is its MCDR (the Java process of a plain server), and :attr:`adoption` describes its console.
     """
 
-    # counts the launches of this mirror
     generation: int
     backend: str
     launch_path: str
     launch_command: str
     terminal_name: str
     root: Member
-    # the live processes of the launch, parents ahead of their children
+    # Parents before their children.
     members: tuple[Member, ...]
-    # False once none of them is alive any more
     active: bool
-    # None for a launch of the plugin
     adoption: Optional[Adoption] = None
 
     def to_json(self) -> dict[str, Any]:
@@ -102,9 +97,13 @@ class ProcessRecord:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> "ProcessRecord":
-        """:raise KeyError, TypeError, ValueError: if ``data`` is not a record"""
+        """
+        Parse a record written by :meth:`to_json`.
+
+        :raises KeyError, TypeError, ValueError: ``data`` is not a record.
+        """
         def member(m: dict[str, Any]) -> Member:
-            # "listened" is absent from the records of earlier versions
+            # Records of earlier versions have no "listened".
             return Member(int(m["pid"]), str(m["token"]), Role(m["role"]), bool(m.get("listened", False)))
 
         return cls(
@@ -116,7 +115,7 @@ class ProcessRecord:
             member(data["root"]),
             tuple(member(m) for m in data["members"]),
             {"active": True, "exited": False}[data["state"]],
-            # absent from the records of earlier versions, which only launched
+            # Records of earlier versions, which could only launch, have no "adoption".
             Adoption.from_json(data["adoption"]) if data.get("adoption") is not None else None,
         )
 
@@ -124,20 +123,20 @@ class ProcessRecord:
 @dataclass(frozen=True)
 class LiveMember:
     member: Member
-    # bound to this very process: it refuses to act on a later one that got the same pid
+    # psutil refuses to act on a later process that reuses the pid.
     process: psutil.Process
 
 
 @dataclass(frozen=True)
 class TreeView:
-    """The tracked processes and the listeners of the configured port, as observed at one moment."""
+    """The tracked processes and the listeners of the configured port, observed at one moment."""
 
     record: Optional[ProcessRecord]
-    # parents ahead of their children
+    # Parents before their children.
     members: tuple[LiveMember, ...]
-    # None stands for a listener whose pid cannot be read
+    # None stands for a listener whose pid cannot be read.
     listeners: frozenset[Optional[int]]
-    # whether the console of the record was found, before the members were; None if it was not looked for
+    # Checked before the members; None if not checked.
     console: Optional[bool] = None
 
     def member_pids(self) -> set[int]:
@@ -148,7 +147,7 @@ class TreeView:
 
     @property
     def root_alive(self) -> bool:
-        # by identity: what is learnt about the root later, such as that it listened, does not make it another process
+        # Compared by pid and token: the member may have changed since, e.g. listened.
         root = self.record.root if self.record is not None else None
         return root is not None and any((live.member.pid, live.member.token) == (root.pid, root.token) for live in self.members)
 
@@ -159,15 +158,16 @@ class TreeView:
 
 class ProcessTracker:
     """
-    Keeps track of the processes one mirror was launched as, in a record that survives plugin and config reloads.
+    Tracks the processes of one mirror launch in a record that survives plugin and config reloads.
 
-    The record is the only thing taken as the mirror: nothing else is looked for.
+    Only the processes in the record count as the mirror; nothing else is searched for.
     Every method may be called from any thread.
     """
 
     def __init__(self, path: Path, warn: Callable[..., None]) -> None:
         """
-        :param warn: tells the console about a problem, given the translation key under ``process_record`` and its arguments
+        :param path: The JSON file the record is kept in.
+        :param warn: Reports a problem on the console, given a translation key under ``process_record`` and its arguments.
         """
         self.path = path
         self._warn = warn
@@ -175,13 +175,13 @@ class ProcessTracker:
         self._record = self._load()
 
     def register(self, backend: str, launch_path: str, launch_command: str, terminal_name: str, pid: int) -> None:
-        """Record a launch whose root process has just been spawned; it replaces the previous record."""
+        """Record a launch whose root process was just spawned, replacing the previous record."""
         with self._lock:
             try:
                 process = psutil.Process(pid)
                 root = Member(pid, process_utils.start_token(process), self._role_of_root(process))
             except psutil.Error:
-                # gone already: the launch failed, and there is nothing to track
+                # The launch failed; nothing to track.
                 return
             generation = (self._record.generation if self._record is not None else 0) + 1
             self._record = ProcessRecord(generation, backend, launch_path, launch_command, terminal_name, root, (root,), True)
@@ -189,11 +189,11 @@ class ProcessTracker:
 
     def adopt(self, backend: str, launch_path: str, process: psutil.Process, adoption: Adoption) -> None:
         """
-        Record a mirror that runs outside of any record, with ``process`` as its root; it replaces the previous record.
+        Record a mirror that runs outside any record, with ``process`` as its root, replacing the previous record.
 
-        Its descendants join at the next observation, as those of a launch do.
+        Its descendants join at the next observation, as for a launch.
 
-        :raise psutil.Error: if the process is gone or cannot be read
+        :raises psutil.Error: The process is gone or cannot be read.
         """
         with self._lock:
             root = Member(process.pid, process_utils.start_token(process), self._role_of_root(process))
@@ -204,14 +204,14 @@ class ProcessTracker:
 
     def observe(self, listener: PortListener, console: Optional[Callable[[ProcessRecord], Optional[bool]]] = None) -> TreeView:
         """
-        Revalidate the members, take in their new descendants and look at the port; the record follows what is found.
+        Recheck the members, add their new descendants and look at the port; the record is updated to match.
 
-        :param console: tells whether the console of an active record is still there. It is asked before the members:
-            a console goes away only after the processes in it, so one found gone while a member is found alive after it
-            has really been lost, rather than closed in between
+        :param console: Tells whether the console of an active record still exists; None skips that check.
+            It is called before the members are checked. A console closes only after the processes in it,
+            so a console found gone while a member is found alive was really lost, not closed in between.
         """
         with self._lock:
-            # before the members: a listener that shows up in between is then found among them, not taken for a stranger
+            # Read first, so a listener appearing meanwhile is found among the members, not taken for a stranger.
             listeners = frozenset(listener.owners())
             record = self._record
             members: list[LiveMember] = []
@@ -231,16 +231,18 @@ class ProcessTracker:
                 if updated != record:
                     self._record = record = updated
                     self._save()
-            # a listener that has exited since is no stranger, but a member that is gone now, or nothing at all
+            # A listener that has exited since was a member now gone, or nothing: not a stranger.
             member_pids = {live.member.pid for live in members}
             listeners = frozenset(pid for pid in listeners if pid is None or pid in member_pids or psutil.pid_exists(pid))
             return TreeView(record, tuple(members), listeners, console_found)
 
     def live_processes(self) -> tuple[list[psutil.Process], bool]:
         """
-        The recorded processes that are still alive, checked against their identities; nothing else is looked at, nothing is written.
+        Return the recorded processes that are still alive, checked against their identities.
 
-        :return: them, and whether every process the record held at the last observation is among them
+        Nothing else is looked at, and the record is not written.
+
+        :return: The live processes, and whether every process the record held at the last observation is among them.
         """
         with self._lock:
             record = self._record
@@ -264,7 +266,7 @@ class ProcessTracker:
     @classmethod
     def _take_in_descendants(cls, members: list[LiveMember], root_pid: int) -> list[LiveMember]:
         known = {live.member.pid for live in members}
-        # breadth first, so that a role is decided from the parent's
+        # Breadth first, so that a child's role is decided from its parent's.
         index = 0
         while index < len(members):
             parent = members[index]
@@ -288,18 +290,18 @@ class ProcessTracker:
     @staticmethod
     def _tell_server_apart(members: list[LiveMember], new: set[int], listeners: frozenset[Optional[int]]) -> list[LiveMember]:
         """
-        Mark which of the processes an MCDR launched is the server, and the others as other processes.
+        Mark which process launched by an MCDR is the server, and the others as OTHER.
 
-        The one the port listener descends from is the server for certain; failing that, the one already known,
-        and failing that, a new one that MCDR's config describes as the server.
+        The one the port listener descends from is certainly the server. Failing that, the one already known as the server;
+        failing that, a new one that the MCDR config describes as the server.
         """
         by_pid = {live.member.pid: live for live in members}
         mcdr = {pid for pid, live in by_pid.items() if live.member.role is Role.MCDR}
-        # the child of an MCDR that each process descends from; parents come first
+        # Maps each process to the child of an MCDR it descends from; parents come first.
         branch: dict[int, int] = {}
         parents: dict[int, int] = {}
         for live in members:
-            # the console host of an MCDR is neither the server nor another process of it
+            # The console host of an MCDR is neither the server nor another of its processes.
             if live.member.role in (Role.MCDR, Role.WRAPPER):
                 continue
             try:
@@ -330,8 +332,9 @@ class ProcessTracker:
     @classmethod
     def _after_exec(cls, root: LiveMember) -> LiveMember:
         """
-        The root shell may have replaced itself with the command it runs, keeping its pid and start time:
-        ``bash -c`` does so with its last command, often only after the root was registered.
+        Update the role of a root shell that replaced itself with the command it runs, keeping its pid and start time.
+
+        ``bash -c`` does this with its last command, often only after the root was registered.
         """
         if root.member.role is not Role.WRAPPER:
             return root
@@ -351,14 +354,14 @@ class ProcessTracker:
     def _role_of_child(process: psutil.Process, parent: Member, root_pid: int) -> Role:
         if process_utils.is_mcdr(process):
             return Role.MCDR
-        # the console host of an MCDR that has a console of its own, which is the case of one started by hand on Windows
+        # The console host of an MCDR that has its own console, as when MCDR is started by hand on Windows.
         if parent.role is Role.MCDR and process_utils.is_console_host(process):
             return Role.WRAPPER
         if parent.role is Role.MCDR:
             return Role.CHILD
         if parent.role in (Role.SERVER, Role.CHILD):
             return parent.role
-        # only the shell a terminal opens and the console host of the root: a script the command runs is not one
+        # Only the shell a terminal opens and the console host of the root; a script the command runs is not a wrapper.
         if parent.pid == root_pid and parent.role is Role.WRAPPER and process_utils.is_shell(process):
             return Role.WRAPPER
         return Role.OTHER
@@ -374,7 +377,7 @@ class ProcessTracker:
             return None
 
     def _save(self) -> None:
-        """Write the record; if that fails, it is kept in memory and lost on the next plugin reload."""
+        """Write the record; if that fails, the record stays in memory only and is lost on the next plugin reload."""
         assert self._record is not None
         temp_path = self.path.with_name(self.path.name + ".tmp")
         try:

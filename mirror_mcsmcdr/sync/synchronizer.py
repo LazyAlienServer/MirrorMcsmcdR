@@ -12,7 +12,7 @@ from mirror_mcsmcdr.sync.selection import PathPatterns, Selection, Selector
 
 @dataclass(frozen=True)
 class MissingPath:
-    """Something the config names that is not there, as ``command.sync.missing.<kind>`` tells it."""
+    """A path the config names that does not exist; ``kind`` selects the message ``command.sync.missing.<kind>``."""
 
     kind: str
     kwargs: dict[str, str]
@@ -24,9 +24,7 @@ class SyncPlan:
 
     source: str
     selection: Selection
-    # the targets copied into, in the configured order
     targets: tuple[str, ...]
-    # those among them that do not exist yet; each is made first
     created: tuple[str, ...]
     refused: tuple[MissingPath, ...]
     skipped: tuple[MissingPath, ...]
@@ -51,22 +49,23 @@ class SourceVanished(Exception):
 
 
 class ClassicWorldSynchronizer:
-    
+    """Copies the selected world and extra paths from a source directory into target directories."""
 
     def __init__(self, world: Sequence[str], extra_patterns: Sequence[str], missing: MissingConfig, concurrency: int, ignore_patterns: Sequence[str], retain_patterns: Sequence[str]) -> None:
-        """:raise ValueError: if a pattern is not valid"""
+        """:raises ValueError: A pattern is not valid."""
         self.selector = Selector(world, extra_patterns)
         self.paths = PathPatterns(ignore_patterns, retain_patterns)
         self.missing = missing
         self.concurrency = concurrency
     
 
-    def _get_md5(self, filename):
+    def _get_md5(self, filename: str) -> bytes:
+        """Return the xxHash128 digest of a file (not MD5, despite the name)."""
         m = xxhash.xxh128()
         with open(filename, "rb") as file:
-            data = file.read(1000000) # 1MB
+            data = file.read(1000000)
             m.update(data)
-            while data: # python doesn't have "do while" !!!  :-(
+            while data:
                 data = file.read(1000000)
                 m.update(data)
             file.close()
@@ -74,6 +73,7 @@ class ClassicWorldSynchronizer:
 
 
     def _copy_if_changed(self, src_file: str, dst_file: str) -> bool:
+        """Copy a file unless the destination has the same content; return whether it copied."""
         if os.path.exists(dst_file) and self._get_md5(src_file) == self._get_md5(dst_file):
             return False
         shutil.copyfile(src_file, dst_file)
@@ -81,7 +81,7 @@ class ClassicWorldSynchronizer:
 
 
     def plan(self, source: str, target_paths: Sequence[str]) -> SyncPlan:
-        """Select what to copy and judge, by ``sync.missing``, what is not there."""
+        """Select what to copy, and decide by ``sync.missing`` what to do about each path that is not there."""
         source = os.path.normpath(source)
         selection = self.selector.select(source)
         refused: list[MissingPath] = []
@@ -106,7 +106,7 @@ class ClassicWorldSynchronizer:
             elif os.path.lexists(target):
                 refused.append(MissingPath("target_not_directory", {"path": target}))
             elif self.missing.target == "create":
-                # only the last component, so that a mistyped path does not grow a tree of its own
+                # Create only the last component, so that a mistyped path does not create a whole tree.
                 if os.path.isdir(os.path.dirname(os.path.abspath(target))):
                     targets.append(target)
                     created.append(target)
@@ -118,8 +118,9 @@ class ClassicWorldSynchronizer:
 
     def overlapping(self, source: str, target_paths: Sequence[str], paths: Sequence[str]) -> list[tuple[str, str]]:
         """
-        The pairs of a selected source path and a target path that are one, or one inside the other:
-        syncing them would delete or overwrite the very files it copies from.
+        Return the pairs of a selected source path and a target path that are the same, or one inside the other.
+
+        Syncing such a pair would delete or overwrite the files it copies from.
         """
         sources = [_join(source, path) for path in paths]
         targets = [_join(target, path) for target in target_paths for path in paths]
@@ -127,9 +128,11 @@ class ClassicWorldSynchronizer:
 
     def clashing(self, source: str, target_paths: Sequence[str], extras: Sequence[str]) -> list[tuple[str, str]]:
         """
-        The pairs of a source extra path and what stands in its way in a target: a file where it needs a directory,
-        or the other way round. Replacing that would delete what the sync was not told to touch.
-        A world is not checked, as it is the sync's own, nor what the sync leaves alone or deletes anyway.
+        Return the pairs of a source extra path and what blocks it in a target.
+
+        A pair blocks when the target has a file where the source has a directory, or the other way round.
+        Replacing it would delete what the sync was not told to touch.
+        Worlds are not checked, as the sync owns them, and neither are retained or ignored paths.
         """
         found = []
         for path in extras:
@@ -151,8 +154,10 @@ class ClassicWorldSynchronizer:
 
     def sync(self, plan: SyncPlan) -> int:
         """
-        :return: how many files were copied
-        :raise SourceVanished: if a selected source path is gone when it is to be copied
+        Copy the plan into every target.
+
+        :return: How many files were copied.
+        :raises SourceVanished: A selected source path is gone when it is to be copied.
         """
         changed_files_count = 0
         worlds = set(plan.selection.worlds)
@@ -165,7 +170,7 @@ class ClassicWorldSynchronizer:
                 source_path = _join(plan.source, path)
                 if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
                     raise SourceVanished(source_path)
-                # what is left alone or deleted needs no parent; a world's parent is the target
+                # Retained and ignored paths need no parent; a world's parent is the target itself.
                 if path not in worlds and not (self.paths.retained(path) or self.paths.ignored(path)):
                     os.makedirs(os.path.dirname(_join(target_path, path)), exist_ok=True)
                 self._sync_entry(plan.source, target_path, path, copies)
@@ -179,8 +184,8 @@ class ClassicWorldSynchronizer:
         """
         Make ``path`` in ``target`` what it is in ``source``, except for what the patterns leave alone.
 
-        Directories are made and what only the target has is deleted right away;
-        the files to compare and copy are collected into ``copies``, so that they are copied in parallel.
+        Directories are created and paths only the target has are deleted immediately.
+        The files to compare and copy are collected into ``copies``, so that they can be copied in parallel.
         """
         if self.paths.retained(path):
             return
@@ -203,7 +208,7 @@ class ClassicWorldSynchronizer:
             self._sync_entry(source, target, f"{path}/{name}", copies)
 
     def _remove(self, root: str, path: str) -> None:
-        """Delete ``path`` in ``root``, except for what is retained; a directory that still holds some is kept."""
+        """Delete ``path`` in ``root``, except retained paths; a directory that still holds one is kept."""
         if self.paths.retained(path):
             return
         full_path = _join(root, path)
@@ -222,9 +227,10 @@ def _join(root: str, path: str) -> str:
 
 
 def _overlap(a: str, b: str) -> bool:
+    """Whether ``a`` and ``b`` are the same path or one is inside the other, with links resolved."""
     a, b = (os.path.normcase(os.path.realpath(path)) for path in (a, b))
     try:
         return os.path.commonpath([a, b]) in (a, b)
     except ValueError:
-        # on different drives
+        # The paths are on different drives.
         return False

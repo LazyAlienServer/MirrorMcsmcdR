@@ -9,13 +9,11 @@ import psutil
 from mirror_mcsmcdr.mcdr_config import CONFIG_FILE, MCDRConfigError, read_mcdr_config
 from mirror_mcsmcdr.server.status import Origin, ProcessInfo
 
-# python, python3, python3.12, pythonw, pypy3 and their .exe forms
+# python, python3, python3.12, pythonw, pypy3 and their .exe forms.
 _PYTHON = re.compile(r"^(python|pythonw|pypy)(\d+(\.\d+)*)?(\.exe)?$")
-# a script or launcher named like this runs MCDR: MCDReforged.py of a source checkout, or the mcdreforged entry point
 _MCDR_SCRIPTS = frozenset({"mcdreforged.py", "mcdreforged", "mcdreforged.exe"})
-# interpreter options that take the next argument as their value
 _OPTIONS_WITH_VALUE = frozenset({"-X", "-W", "--check-hash-based-pycs"})
-# what a launch command runs in: the terminal, its shell and, on Windows, the console host
+# What a launch command runs in: the terminal, its shell and, on Windows, the console host.
 _SHELLS = frozenset({"screen", "sh", "bash", "dash", "zsh", "ksh", "ash", "fish", "cmd.exe", "conhost.exe", "powershell.exe", "pwsh", "pwsh.exe"})
 
 _boot_id: Optional[str] = None
@@ -23,10 +21,12 @@ _boot_id: Optional[str] = None
 
 def start_token(process: psutil.Process) -> str:
     """
-    What tells this process from a later one that gets the same pid.
+    Return a value that tells this process apart from a later one with the same pid.
 
-    On Linux the boot id and the start time in clock ticks since boot, which a change of the system clock leaves alone.
-    Elsewhere the creation time.
+    On Linux it is the boot id plus the start time in clock ticks since boot, which a change of the system clock does not affect.
+    Elsewhere it is the creation time.
+
+    :raises psutil.Error: The process is gone or cannot be read.
     """
     if sys.platform.startswith("linux"):
         global _boot_id
@@ -38,12 +38,13 @@ def start_token(process: psutil.Process) -> str:
                 stat = file.read()
         except FileNotFoundError:
             raise psutil.NoSuchProcess(process.pid) from None
-        # the name in parentheses may hold spaces; the start time is the 20th field after it
+        # The name in parentheses may contain spaces; the start time is the 20th field after it.
         return f"{_boot_id}:{stat[stat.rindex(')') + 2:].split()[19]}"
     return repr(process.create_time())
 
 
 def is_alive(process: psutil.Process) -> bool:
+    """Whether the process is running and not a zombie; False if it cannot be read."""
     try:
         return process.is_running() and process.status() != psutil.STATUS_ZOMBIE
     except psutil.Error:
@@ -52,11 +53,11 @@ def is_alive(process: psutil.Process) -> bool:
 
 def is_mcdr(process: psutil.Process) -> bool:
     """
-    Whether the process is an MCDR instance, told from its arguments as the interpreter parses them.
+    Whether the process is an MCDR instance, judged from its arguments as the Python interpreter parses them.
 
-    A shell that merely carries an MCDR command line, such as ``cmd /C python -m mcdreforged``, is not.
+    A shell whose command line merely contains an MCDR command, such as ``cmd /C python -m mcdreforged``, is not.
 
-    :raise psutil.Error: if the arguments cannot be read
+    :raises psutil.Error: The arguments cannot be read.
     """
     cmdline = process.cmdline()
     if not cmdline:
@@ -83,18 +84,26 @@ def is_mcdr(process: psutil.Process) -> bool:
 
 
 def is_shell(process: psutil.Process) -> bool:
-    """:raise psutil.Error: if the name cannot be read"""
+    """
+    Whether the process is a terminal, shell or console host that a launch command runs in.
+
+    :raises psutil.Error: The name cannot be read.
+    """
     return process.name().lower() in _SHELLS
 
 
 def is_console_host(process: psutil.Process) -> bool:
-    """Whether the process hosts the console window of its parent on Windows. :raise psutil.Error: if the name cannot be read"""
+    """
+    Whether the process hosts the console window of its parent on Windows.
+
+    :raises psutil.Error: The name cannot be read.
+    """
     return process.name().lower() == "conhost.exe"
 
 
 def is_server_of(process: psutil.Process, mcdr: psutil.Process) -> bool:
     """
-    Whether ``process``, a child of ``mcdr``, is the server as the config of that MCDR describes it now.
+    Whether ``process``, a child of ``mcdr``, is the server as the current config of that MCDR describes it.
 
     MCDR runs a ``start_command`` string through the shell and a list directly, in ``working_directory``.
     False whenever something cannot be read, or the config was changed after the server started.
@@ -118,13 +127,13 @@ def is_server_of(process: psutil.Process, mcdr: psutil.Process) -> bool:
     try:
         cwd = process.cwd()
     except psutil.Error:
-        # the command alone has to do
+        # The working directory cannot be read, so the matching command alone decides.
         return True
     return _same_path(cwd, str(mcdr_cwd / working_directory))
 
 
 def _config_argument(mcdr_cmdline: list[str]) -> str:
-    """The value of ``--config`` that MCDR was started with, which is relative to its working directory."""
+    """Return the ``--config`` value MCDR was started with, relative to its working directory; the default file if none."""
     for index, arg in enumerate(mcdr_cmdline):
         if arg == "--config" and index + 1 < len(mcdr_cmdline):
             return mcdr_cmdline[index + 1]
@@ -136,7 +145,7 @@ def _config_argument(mcdr_cmdline: list[str]) -> str:
 def _shell_runs(cmdline: list[str], command: str) -> bool:
     """Whether ``cmdline`` is the shell that ``subprocess`` starts for ``command`` with ``shell=True``."""
     if sys.platform == "win32":
-        # "cmd.exe /c <command>": its arguments are read back split at spaces and without their quotes
+        # The shell is "cmd.exe /c <command>"; psutil reads its arguments back split at spaces and without their quotes.
         return (
             len(cmdline) > 2 and os.path.basename(cmdline[0]).lower() == "cmd.exe" and cmdline[1].lower() == "/c"
             and " ".join(cmdline[2:]).replace('"', "").split() == command.replace('"', "").split()
@@ -146,12 +155,12 @@ def _shell_runs(cmdline: list[str], command: str) -> bool:
 
 def find_mcdr_in(path: str, exclude: Collection[int]) -> list[psutil.Process]:
     """
-    The MCDR instances of this user that run with ``path`` as their working directory, looked for among all processes.
+    Find the MCDR instances of this user whose working directory is ``path``, among all processes.
 
-    Only the outermost of a chain counts: an entry point launcher and the interpreter it starts are one instance.
-    A process whose working directory, owner or arguments cannot be read is passed over.
+    Only the outermost process of a chain counts: an entry point launcher and the interpreter it starts are one instance.
+    A process whose working directory, owner or arguments cannot be read is skipped.
 
-    :param exclude: pids not to look at
+    :param exclude: Pids to skip.
     """
     def named(name: str) -> bool:
         name = name.lower()
@@ -162,9 +171,10 @@ def find_mcdr_in(path: str, exclude: Collection[int]) -> list[psutil.Process]:
 
 def find_java_in(path: str, exclude: Collection[int], name: re.Pattern[str]) -> list[psutil.Process]:
     """
-    The Java processes of this user that run with ``path`` as their working directory, as :func:`find_mcdr_in` finds MCDR.
+    Find the Java processes of this user whose working directory is ``path``, the way :func:`find_mcdr_in` finds MCDR.
 
-    :param name: what the name of the process has to match, searched for in it as it is
+    :param exclude: Pids to skip.
+    :param name: Searched for in the process name, which is not lowercased.
     """
     return _find_in(path, exclude, lambda process_name: name.search(process_name) is not None, lambda _: True)
 
@@ -175,7 +185,7 @@ def _find_in(
     target = _normalized(path)
     owner = _owner(psutil.Process())
     found: dict[int, psutil.Process] = {}
-    # by name first: the working directory and the arguments are read from the process itself, which is slow on Windows
+    # The name is checked first: the working directory and the arguments are read from the process itself, which is slow on Windows.
     for process in all_processes():
         if process.pid in exclude:
             continue
@@ -196,17 +206,17 @@ def _find_in(
 
 
 def own_lineage() -> set[int]:
-    """The pids of this process and of its ancestors."""
+    """Return the pids of this process and of its ancestors."""
     process = psutil.Process()
     return {process.pid} | {parent.pid for parent in process.parents()}
 
 
 def all_processes() -> Iterator[psutil.Process]:
     """
-    Every process there is, each looked up afresh.
+    Yield every process, each looked up afresh.
 
-    Not ``psutil.process_iter``: since psutil 6 it hands out the objects of its earlier calls again, without noticing
-    a pid that a new process got in between; such an object still has the old name on Windows, and raises on Linux.
+    This avoids ``psutil.process_iter``: since psutil 6 it returns cached objects from earlier calls and misses
+    a pid that a new process took in between. Such an object keeps the old name on Windows and raises on Linux.
     """
     for pid in psutil.pids():
         try:
@@ -216,7 +226,11 @@ def all_processes() -> Iterator[psutil.Process]:
 
 
 def _owner(process: psutil.Process) -> object:
-    """:raise psutil.Error: if the owner cannot be read"""
+    """
+    Return the real uid on Linux, the user name elsewhere.
+
+    :raises psutil.Error: The owner cannot be read.
+    """
     return process.uids().real if sys.platform.startswith("linux") else process.username()
 
 
@@ -229,7 +243,7 @@ def _same_path(a: str, b: str) -> bool:
 
 
 def describe(process: psutil.Process, origin: Origin) -> ProcessInfo:
-    """What can be said about a process; what cannot be read is left empty."""
+    """Describe a process for reporting; fields that cannot be read are left empty."""
     try:
         name = process.name()
     except psutil.Error:

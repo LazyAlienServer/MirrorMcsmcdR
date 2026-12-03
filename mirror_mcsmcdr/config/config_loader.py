@@ -5,7 +5,7 @@ from mirror_mcsmcdr.config.mirror_config import MirrorConfig, MultiMirrorConfig
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional, Union
 import hashlib
 import os
 import time
@@ -27,14 +27,18 @@ class MultiConfigLoader:
         self.config_path = data_folder / self.CONFIG_FILE_NAME
         self.legacy_config_path = data_folder / self.LEGACY_CONFIG_FILE_NAME
 
-    def load(self):
-        """Load all mirror configs and preserve annotations when saving."""
+    def load(self) -> None:
+        """
+        Load all mirror configs, and rewrite the config file with the template's comments when it needs changes.
+
+        :raises ValueError: A legacy config.json does not hold a JSON object.
+        """
         yaml = self._create_yaml()
         template = self._load_template(yaml)
         user_config, source_path = self._load_user_config()
 
         schema = MirrorConfig().serialize()
-        unknown: Dict[str, List[Tuple[str, Any]]] = {}
+        unknown: dict[str, list[tuple[str, Any]]] = {}
         for prefix, data in user_config.items():
             if not isinstance(data, dict):
                 continue
@@ -56,7 +60,6 @@ class MultiConfigLoader:
             parent_config = MirrorConfig()
             user_config = {first_prefix: parent_config.serialize()}
             first_data = user_config[first_prefix]
-            # written out with its annotations, also over a file without any entry
             needs_save = True
             if source_path is not None:
                 self.server.logger.info(self._rtr("merged"))
@@ -84,25 +87,35 @@ class MultiConfigLoader:
         export_config.ca.end = template.ca.end
         self._save(yaml, export_config)
 
-    def get_all_prefix(self):
+    def get_all_prefix(self) -> list[str]:
+        """
+        Return the command prefixes of all mirrors.
+
+        :raises RuntimeError: load() has not been called.
+        """
         if not self.user_config:
             raise RuntimeError("Config not loaded. Call load() first.")
         return list(self.user_config.keys())
 
     def get_mirror_config(self, command_prefix: str) -> MirrorConfig:
+        """
+        Return the config of the mirror at ``command_prefix``; values it does not set come from the first mirror's config.
+
+        :raises RuntimeError: load() has not been called, or ``command_prefix`` is unknown.
+        """
         if not isinstance(self.parent_config, MirrorConfig) or not self.user_config:
             raise RuntimeError("Config not loaded. Call load() first.")
         if command_prefix not in self.user_config:
             raise RuntimeError("Command prefix not found in user config.")
-        # merged as plain data: a deserialized entry would bring its defaults along and override the parent with them
+        # Merge plain data: a deserialized entry would bring its defaults and override the parent with them.
         return MirrorConfig.deserialize(self._inherit(self.parent_config.serialize(), self.user_config[command_prefix]))
 
     def _rtr(self, key: str, **kwargs: Any) -> RTextBase:
-        # not text_utils.rtr: importing it here would import the config package from itself through the server package
+        # Not text_utils.rtr: that import would be circular through the server package.
         return self.server.rtr(f"{PLUGIN_ID}.config_loader.{key}", **kwargs)
 
-    def _report_unknown(self, unknown: Dict[str, List[Tuple[str, Any]]], source_path: Optional[Path]) -> None:
-        """Tell what is about to be removed; a YAML source is backed up first, a legacy JSON one already is."""
+    def _report_unknown(self, unknown: dict[str, list[tuple[str, Any]]], source_path: Optional[Path]) -> None:
+        """Log the unknown keys about to be removed; a YAML source is backed up first, a legacy JSON one already has a backup."""
         if not unknown:
             return
         for prefix, removed in unknown.items():
@@ -118,14 +131,16 @@ class MultiConfigLoader:
         self.server.broadcast(RTextList(REPLY_TITLE + " ", self._rtr("unknown_removed", count=count)))
 
     @classmethod
-    def _strip_unknown(cls, schema: dict, data: dict, path: str = '') -> Tuple[dict, List[Tuple[str, Any]]]:
+    def _strip_unknown(cls, schema: dict, data: dict, path: str = '') -> tuple[dict, list[tuple[str, Any]]]:
         """
-        Split ``data`` into the keys ``schema`` knows and the ones it does not, the latter as (full dotted path, value).
+        Split ``data`` into the keys ``schema`` knows and the keys it does not.
 
         A dotted key such as ``display.server_name`` is known if its whole path is; it is kept as written.
+
+        :return: The known part, and the unknown keys as (full dotted path, value) pairs.
         """
         kept: dict = {}
-        removed: List[Tuple[str, Any]] = []
+        removed: list[tuple[str, Any]] = []
         for key, value in data.items():
             head, _, rest = str(key).partition(".")
             if head not in schema:
@@ -158,7 +173,13 @@ class MultiConfigLoader:
             with self.server.open_bundled_file(fallback_name) as file:
                 return yaml.load(file.read().decode('utf8'))
 
-    def _load_user_config(self) -> Tuple[Dict[str, dict], Optional[Path]]:
+    def _load_user_config(self) -> tuple[dict[str, dict], Optional[Path]]:
+        """
+        Read the user config from config.yml, or from a legacy config.json, which is then renamed to a backup.
+
+        :return: The entries by command prefix, and the file they came from; None if there is no config file.
+        :raises ValueError: A legacy config.json does not hold a JSON object.
+        """
         path = self.config_path
         if not path.is_file():
             if self.legacy_config_path.is_file():
@@ -174,7 +195,7 @@ class MultiConfigLoader:
 
         yaml = YAML(typ='safe')
         with path.open('r', encoding='utf8') as file:
-            # a blank or comment-only file parses as None; it is taken as no entries, so the defaults apply
+            # A blank or comment-only file parses as None.
             return yaml.load(file) or {}, path
 
     @staticmethod
@@ -183,7 +204,7 @@ class MultiConfigLoader:
         yaml.width = 1048576
         return yaml
 
-    def _save(self, yaml: YAML, data: CommentedMap | dict) -> None:
+    def _save(self, yaml: YAML, data: Union[CommentedMap, dict]) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         with self.config_path.open('w', encoding='utf8', newline='\n') as file:
             yaml.dump(data, file)
@@ -194,6 +215,7 @@ class MultiConfigLoader:
         Return ``parent`` with the values of ``child`` on top; only mappings are merged, anything else is replaced.
 
         A key of ``child`` may be a dotted path: ``display.server_name: x`` is ``display: {server_name: x}``.
+        A ``child`` of None adds nothing.
         """
         merged = dict(parent)
         for key, value in (child or {}).items():
@@ -208,14 +230,14 @@ class MultiConfigLoader:
 
     @classmethod
     def _apply_values(cls, target: dict, values: dict) -> None:
-        """Apply resolved config values while retaining template comments."""
+        """Write ``values`` into ``target`` in place, keeping the template comments; keys ``target`` lacks are skipped."""
         for key, value in values.items():
             if key not in target:
                 continue
             if isinstance(target[key], dict) and isinstance(value, dict):
                 cls._apply_values(target[key], value)
             elif isinstance(target[key], CommentedSeq) and isinstance(value, list) and value:
-                # the comment of the next key hangs on the last item of this list, so the list is refilled, not replaced
+                # ruamel hangs the next key's comment on the last item, so refill the list instead of replacing it.
                 sequence = target[key]
                 trailing = sequence.ca.items.pop(len(sequence) - 1, None)
                 sequence[:] = value

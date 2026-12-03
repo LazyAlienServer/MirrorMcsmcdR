@@ -21,25 +21,26 @@ from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, Co
 
 PAGE_SIZE = 5
 CONSOLE_OPERATOR = "[console]"
-# what has its own confirmation prompt, as command.confirm.prompts.<name>; the rest gets the plain one
 _CONFIRM_PROMPTS = frozenset({"start", "stop", "kill", "forcekill", "sync", "recover"})
-# what a check of the status may run into once and not the next time: a wait for a start or stop goes on through it
+# Transient: start/stop waits keep polling through them.
 _CHECK_ERRORS: tuple[type[Exception], ...] = (*REQUEST_ERRORS, ScreenError)
 
-# A command body; it receives the runtime that is current when it actually runs.
 CommandAction = Callable[[MirrorRuntime], object]
 
 
 def operator_name(source: CommandSource) -> str:
+    """The name a source confirms and syncs under: the player name, or "[console]" for any other source."""
     return source.player if isinstance(source, PlayerCommandSource) else CONSOLE_OPERATOR
 
 
 def resolve_backup(runtime: MirrorRuntime, backup: MirrorBackup, working_directory: str) -> ResolvedBackup:
     """
-    The backup of ``runtime`` for what a sync would overwrite now, as its plan tells it, for what is told before a sync.
+    Resolve the backup of what a sync with ``runtime`` would overwrite now, as its sync plan says.
 
-    :param working_directory: that of the MCDR running this plugin, the default source
-    :raise BackupError: if it cannot be resolved, including when the targets cannot be told
+    Used to report on the backup before a sync.
+
+    :param working_directory: The working directory of the MCDR running this plugin; the default sync source.
+    :raises BackupError: The backup cannot be resolved, including when the sync targets cannot be read.
     """
     try:
         targets = sync_targets(runtime.config)
@@ -67,7 +68,6 @@ class MultiMirrorManager:
                     command_prefix,
                     reload_method=self.reload_config,
                 )
-                # one listener per manager: MCDR isolates listeners, so a failing manager does not affect the others
                 server.register_event_listener("mcdr.general_info", manager.on_info)
                 server.register_event_listener("mcdr.user_info", manager.on_user_info)
                 self.managers[command_prefix] = manager
@@ -81,6 +81,13 @@ class MultiMirrorManager:
         server.broadcast(RTextList(success_info, " ", fail_info))
 
     def reload_config(self, prefix: str) -> bool:
+        """
+        Reload the plugin config and apply its section for ``prefix``.
+
+        A prefix that is gone from the config disables its manager.
+
+        :return: Whether the new config was applied.
+        """
         manager = self.managers[prefix]
         try:
             self.loader.load()
@@ -113,25 +120,23 @@ class MirrorManager:
         self.server = server
         self.command_prefix = command_prefix
         self.server_name = config.display.server_name
-        # what is looked for outside the record, as the messages about it name it
         self._server_type = "mcdr" if config.is_mcdr else "server"
-        # outlives the runtimes: what was launched stays tracked across config reloads
+        # Outlives the runtimes so tracking survives config reloads.
         self._tracker = ProcessTracker(
             Path(server.get_data_folder()) / command_prefix / "process.json",
             lambda key, **kwargs: server.logger.warning(self.rtr(f"process_record.{key}", title=False, **kwargs)),
         )
         self.confirmations = ConfirmationManager(self._on_confirmation_timeout)
         self._sync_workflow = SyncWorkflow(server, self.rtr)
-        # Kept while disabled, so that its subprocess can still be cleaned up on unload.
-        # Only replaced while holding the sync workflow.
+        # Kept while disabled for unload cleanup; replaced only under the sync workflow hold.
         self._runtime: Optional[MirrorRuntime] = None
         self._available = False
-        # the start, stop or kill whose outcome is awaited; an older wait stops reporting
+        # Ticket of the latest awaited start/stop/kill; waits on older tickets stop reporting.
         self._latest_action = 0
-        # an action and its ticket are taken together, so that the tickets follow the order the actions were carried out in
+        # Spans running an action and taking its ticket, so tickets follow execution order.
         self._action_lock = Lock()
         self._unloaded = False
-        # an adoption and the unload exclude each other, so that nothing is written into the record after the unload
+        # Excludes adoption from unload, so the process record is never written after unload.
         self._adopt_lock = Lock()
 
         server.logger.info(rtr("manager.load", prefix=command_prefix))
@@ -171,11 +176,16 @@ class MirrorManager:
         builder.register(self.server)
 
     def rtr(self, key: str, title: bool = True, **kwargs: Any) -> RTextBase:
+        """Translate ``key`` with this manager's prefix, server name and server type filled in."""
         server_type = rtr(f"command.recover.server_type.{self._server_type}", title=False).to_plain_text()
         return rtr(key, title, prefix=self.command_prefix, server_name=self.server_name, server_type=server_type, **kwargs)
 
     def _apply_config(self, config: MirrorConfig) -> bool:
-        """Build a runtime from the config and make it current; on failure the previous state is left untouched."""
+        """
+        Build a runtime from ``config`` and make it current.
+
+        :return: Whether it was built. On failure the previous state is left untouched.
+        """
         try:
             data_path = Path(self.server.get_data_folder()) / self.command_prefix
             runtime = MirrorRuntime.build(config, data_path, self._tracker)
@@ -194,7 +204,7 @@ class MirrorManager:
             else:
                 self.server.broadcast(self.rtr("manager.reload.fail.proxy", proxy=error.proxy, keys="', '".join(error.missing_keys)))
             if error.reason == "screen_missing":
-                # where it was looked for, which names directories: for the console only
+                # PATH names directories: console only.
                 self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
         if runtime.subprocess_terminal is not None:
             advanced_console = advanced_console_config(config)
@@ -208,10 +218,10 @@ class MirrorManager:
     @new_thread(f"{TITLE}-backup")
     def _diagnose_backup(self, runtime: MirrorRuntime, backup: MirrorBackup) -> None:
         """
-        Tell the console early what a sync would run into; this decides nothing, each sync checks again.
+        Tell the console early what a sync would run into. This decides nothing; each sync checks again.
 
-        In the background: running the mirror's PrimeBackup may take long, and a reload must not wait for it.
-        Nothing is told once ``runtime`` is no longer current, or after the unload.
+        Runs in the background because running the mirror's PrimeBackup may take long, and a reload must not wait for it.
+        Reports nothing once ``runtime`` is no longer current, or after unload.
         """
         def current() -> bool:
             return not self._unloaded and self._runtime is runtime
@@ -235,30 +245,36 @@ class MirrorManager:
             self._log_backup_warnings(warnings)
 
     def _log_backup_warnings(self, warnings: list[BackupWarning]) -> None:
-        # they name paths, so they are for the console only
+        # The warnings name paths: console only.
         for warning in warnings:
             self.server.logger.warning(self.rtr(f"command.sync.backup.warning.{warning.key}", title=False, **warning.kwargs))
 
     def reload_config(self, config: MirrorConfig) -> bool:
+        """
+        Apply ``config`` unless a sync, start or stop is in progress.
+
+        :return: Whether it was applied.
+        """
         with self._sync_workflow.hold() as held:
             if not held:
                 self.server.broadcast(self.rtr("manager.reload.fail.syncing"))
                 return False
             previous = self._runtime
-            # a new runtime would no longer know that it has to wait for this start or stop
+            # A new runtime would not know it has to wait for this start or stop.
             settling = previous.controller.settling() if previous is not None else None
             if settling is not None:
                 self.server.broadcast(self.rtr(f"manager.reload.fail.{settling.value}"))
                 return False
             if not self._apply_config(config):
                 return False
-            # the new runtime owns a fresh proxy that cannot reach the process started by the previous one
+            # The new runtime's proxy cannot reach the process the previous one started.
             if previous is not None and previous.subprocess_terminal is not None:
                 previous.subprocess_terminal.forcekill()
             self.server.broadcast(self.rtr("manager.reload.success"))
             return True
 
     def disable(self) -> None:
+        """Refuse commands until the next successful reload. The runtime is kept for cleanup on unload."""
         self._available = False
 
     def _active_runtime(self) -> Optional[MirrorRuntime]:
@@ -285,6 +301,7 @@ class MirrorManager:
         return info
 
     def _check_permission(self, runtime: MirrorRuntime, source: CommandSource, command: str) -> bool:
+        """Whether ``source`` may run ``command``; if not, tell it why."""
         required_permission = runtime.config.command.permission.requirement_of(command)
         if required_permission == "console":
             if source.is_console:
@@ -309,15 +326,16 @@ class MirrorManager:
         """
         Run ``action`` if the manager is available and the source is permitted.
 
-        A confirmable command whose config requires confirmation is parked instead,
-        and goes through the availability and permission checks again once confirmed.
+        A confirmable command whose config requires confirmation is parked instead.
+        Once confirmed, it goes through the availability and permission checks again.
 
-        :param confirm_if: asked once, before a confirmable command is run or parked: whether it has to be
-            confirmed whatever the config says. None drops the command; reporting why is up to ``confirm_if``
-        :param checked: the server action ``action`` carries out. It is checked against the status before
-            ``confirm_if`` and before parking, so that nobody confirms what would be refused; it also names the
-            confirmation prompt
-        :param retry: ``checked`` is a stop sent again, and is checked as such
+        :param confirm_if: Called once before a confirmable command is run or parked.
+            It returns whether the command must be confirmed regardless of the config.
+            None drops the command; ``confirm_if`` reports why.
+        :param checked: The server action that ``action`` carries out. It is checked against the status
+            before ``confirm_if`` and before parking, so nobody confirms what would be refused.
+            It also picks the confirmation prompt.
+        :param retry: Whether ``checked`` is a repeated stop, checked as such.
         """
         runtime = self._active_runtime()
         if runtime is None:
@@ -333,7 +351,7 @@ class MirrorManager:
         if not self._check_permission(runtime, source, command):
             return
         action_config = runtime.config.command.action
-        # input and log have no action config: they are never confirmed
+        # input and log have no action config.
         must_confirm = confirmable and action_config.requires_confirm(command)
         if checked is not None and (must_confirm or (confirmable and confirm_if is not None)) and not self._precheck(runtime, source, command, checked, retry):
             return
@@ -357,7 +375,7 @@ class MirrorManager:
         action(runtime)
 
     def _precheck(self, runtime: MirrorRuntime, source: CommandSource, command: str, action: Action, retry: bool) -> bool:
-        """Whether the status allows ``action`` now; if not, tell ``source`` why, as the run itself would."""
+        """Whether the status allows ``action`` now. If not, tell ``source`` why, as the run itself would."""
         with self._report_api_error(source):
             result = runtime.controller.check(action, retry)
             if result.accepted:
@@ -368,7 +386,7 @@ class MirrorManager:
 
     @contextmanager
     def _report_api_error(self, source: CommandSource) -> Iterator[None]:
-        """Reply the error to the source; a MCSM request or screen error is swallowed, anything else propagates."""
+        """Reply MCSM request and screen errors to ``source`` and swallow them; other exceptions propagate."""
         try:
             yield
         except (MCSManagerProxyError, ScreenError) as e:
@@ -378,11 +396,11 @@ class MirrorManager:
             raise
 
     def _tell_error(self, source: CommandSource, error: Exception) -> None:
-        """Reply an error of the panel, of screen or of a request to the source; what may name paths or the API key, only the console gets."""
+        """Reply an MCSM, screen or request error to ``source``. Details that may name paths or the API key go to the console only."""
         if isinstance(error, MCSManagerProxyError):
             source.reply(rtr("mcsm.error.request", e=error))
         elif isinstance(error, ScreenError):
-            # it names the screen session, its pid and the arguments screen was run with: for the console only
+            # Names the screen session, pid and arguments: console only.
             self.server.logger.warning(rtr("screen.error_detail", title=False, e=error))
             if isinstance(error, ScreenMissing):
                 self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
@@ -393,7 +411,11 @@ class MirrorManager:
     def _execute(
         self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
     ) -> bool:
-        # forcing is a flag of the kill command, not a command of its own
+        """
+        Carry out ``action`` and announce it, or tell ``source`` why it was refused.
+
+        :return: Whether the action was accepted.
+        """
         command = "kill" if action is Action.FORCEKILL else action.value
         with self._report_api_error(source):
             result = runtime.controller.execute(action, listed, retry)
@@ -425,14 +447,14 @@ class MirrorManager:
         evidence = snapshot.evidence
         protected: set[str] = set(runtime.config.display.protected_process_info)
         if evidence.port is not None:
-            # in full, as the console gets every process this plugin names
+            # The console gets every process, unfiltered.
             for info in (evidence.mcdr_process, *(evidence.child_processes or (evidence.server_process,))):
                 if info is not None:
                     self.server.logger.info(self._console_process_line(info))
             if evidence.mcdr_alive is not None:
                 source.reply(self.rtr("command.status.mcdr", title=False, process=self._single_process_text(evidence.mcdr_process, protected)))
             if evidence.child_processes:
-                # until the server is told apart, all of them are taken for it
+                # Until the server process is identified, every child counts as the server.
                 source.reply(self.rtr("command.status.children", title=False, processes=self._processes_text(evidence.child_processes, protected)))
             else:
                 source.reply(self.rtr("command.status.server", title=False, process=self._single_process_text(evidence.server_process, protected)))
@@ -456,8 +478,8 @@ class MirrorManager:
 
         The console always gets their names, pids and command lines.
 
-        :param title: whether the first line starts a message of its own, rather than going on with one
-        :param kwargs: for the first line
+        :param title: Whether the first line starts a message of its own instead of continuing one.
+        :param kwargs: Translation arguments for the first line.
         """
         for info in processes:
             self.server.logger.info(self._console_process_line(info))
@@ -471,7 +493,7 @@ class MirrorManager:
             source.reply(self.rtr(f"command.process.item.{info.origin.value}", title=False, process=self._process_text(info, protected)))
 
     def _console_process_line(self, info: ProcessInfo) -> RTextBase:
-        """Everything about a process, command line included: for the console only."""
+        """Everything about a process, including its command line; for the console only."""
         return self.rtr(
             "command.process.console",
             title=False,
@@ -504,8 +526,7 @@ class MirrorManager:
         self._run_command("start", source, lambda runtime: self._manual_start(runtime, source), checked=Action.START)
 
     def _manual_start(self, checked: MirrorRuntime, source: CommandSource) -> None:
-        # A sync holds the workflow from its stop to its restart: a start in between would launch the mirror into the copy.
-        # Held, not just looked at, so that a sync cannot begin between the look and the launch.
+        # Hold, not just check, so a sync cannot stop the mirror between the check and the launch.
         with self._sync_workflow.hold() as held:
             if not held:
                 prompt = self.rtr("command.start.fail.syncing", title=False).to_legacy_text()
@@ -515,12 +536,17 @@ class MirrorManager:
             if runtime is None:
                 source.reply(self.rtr("manager.unavailable"))
                 return
-            # a reload slipped in after the command was checked; the new config decides
+            # A reload happened since the check; the new config decides.
             if runtime is not checked and not self._check_permission(runtime, source, "start"):
                 return
             self._start(runtime, source)
 
     def _start(self, runtime: MirrorRuntime, source: CommandSource) -> bool:
+        """
+        Start the mirror, then announce in the background whether it came up.
+
+        :return: Whether the start was accepted.
+        """
         ticket = self._execute_awaited(runtime, source, Action.START)
         if ticket is None:
             return False
@@ -530,7 +556,11 @@ class MirrorManager:
     def _execute_awaited(
         self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
     ) -> Optional[int]:
-        """Carry out ``action`` and make it the one whose outcome is reported; the ticket for that, or None if it was not accepted."""
+        """
+        Carry out ``action`` and make it the action whose outcome is reported.
+
+        :return: The ticket of the action; None if it was not accepted.
+        """
         with self._action_lock:
             if not self._execute(runtime, source, action, listed, retry):
                 return None
@@ -540,8 +570,7 @@ class MirrorManager:
     @new_thread(f"{TITLE}-start")
     def _await_ready(self, runtime: MirrorRuntime, source: CommandSource, ticket: int) -> None:
         def failed(snapshot: StatusSnapshot) -> bool:
-            # A panel may still report the mirror stopped right after it was asked to start,
-            # and reports it unknown while the instance is busy
+            # A panel may still report stopped right after the start request, and unknown while busy.
             if snapshot.evidence.panel_state is not None:
                 return bool(snapshot.anomalies)
             return snapshot.state in (ServerState.STOPPED, ServerState.UNKNOWN) or bool(snapshot.anomalies)
@@ -552,9 +581,8 @@ class MirrorManager:
     @new_thread(f"{TITLE}-stop")
     def _await_stopped(self, runtime: MirrorRuntime, source: CommandSource, ticket: int, action: Action) -> None:
         def failed(snapshot: StatusSnapshot) -> bool:
-            # A listener the plugin did not start does not go away by waiting; a panel reports the instance unknown
-            # while it is busy, which it is only for a while. A kill passes through odd states on its way, as when
-            # the MCDR is gone before its server: only the timeout tells it did not get through
+            # A foreign listener will not go away by waiting. A panel reports unknown only while busy.
+            # A kill passes through odd states (MCDR exiting before its server), so only the timeout fails it.
             return action is Action.STOP and snapshot.state is ServerState.UNKNOWN and snapshot.evidence.panel_state is None
 
         timeout = runtime.config.command.action.stop.timeout
@@ -562,10 +590,9 @@ class MirrorManager:
         if action is not Action.STOP or missed is None or missed.end is not WaitEnd.TIMEOUT:
             return
         if missed.snapshot.is_exactly(ServerState.RUNNING) or missed.snapshot.is_exactly(ServerState.MCDR_ONLY):
-            # the mirror has not acted on the stop: a running one shows no detail that would say what to do
             source.reply(self.rtr("command.stop.hint.timeout", title=False))
         elif missed.snapshot.is_exactly(ServerState.STOPPING) and missed.snapshot.evidence.panel_state is not None:
-            # the panel is still carrying out the stop, which a retry would not hurry; only a kill cuts it short
+            # The panel is still stopping; only a kill cuts it short.
             source.reply(self.rtr("command.stop.hint.kill", title=False))
 
     def _await_state(
@@ -573,14 +600,16 @@ class MirrorManager:
         failed: Callable[[StatusSnapshot], bool], reached_key: str, missed_key: str,
     ) -> Optional[WaitResult]:
         """
-        Tell everyone whether the action ``ticket`` brought the mirror to ``state``; the sender alone gets the details
-        of a miss. Nothing is told if a newer action, the unload, or a reload or disable that retired ``runtime`` came first.
+        Tell everyone whether the action with ``ticket`` brought the mirror to ``state``.
 
-        A check that fails with an error of the panel, of screen or of a request does not end the wait: the next one may
-        succeed. The console gets the first such error, and the sender the one that is still there at the timeout.
+        Only the sender gets the details of a miss. Nothing is reported if a newer action, the unload,
+        or a reload or disable that retired ``runtime`` came first.
 
-        :param failed: tells a status that waiting longer would not change
-        :return: the wait if it missed ``state`` and that was told; None otherwise
+        A check that fails with an MCSM, screen or request error does not end the wait, since the next check may succeed.
+        The console gets the first such error, and the sender gets the one still present at the timeout.
+
+        :param failed: Whether a status will not change by waiting longer.
+        :return: The wait result if it missed ``state`` and the miss was reported; None otherwise.
         """
         def superseded() -> bool:
             return self._unloaded or self._latest_action != ticket or self._active_runtime() is not runtime
@@ -605,11 +634,11 @@ class MirrorManager:
                 tolerate=tolerate,
             )
             if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED:
-                # a mirror running outside the record shows only to a scan, which is too slow for every check
+                # A mirror outside the record shows only in a scan, too slow for every check.
                 try:
                     scanned = runtime.controller.status(scan=True)
                 except _CHECK_ERRORS as error:
-                    # the wait has seen it stopped; the scan is only a second look
+                    # The wait already saw it stopped; the scan is only a second look.
                     self.server.logger.warning(self.rtr("command.recover.auto.error", title=False, e=error))
                     scanned = waited.snapshot
                 if not scanned.is_exactly(state):
@@ -633,7 +662,7 @@ class MirrorManager:
 
     def recover(self, source: CommandSource, context: CommandContext) -> None:
         pid: Optional[int] = context.get("pid")
-        # filled by the review: the one adopted is the one checked then, also once confirmed later
+        # Filled by the review: adopt the process shown then, even if confirmed later.
         shown: list[ProcessIdentity] = []
         self._run_command(
             "recover",
@@ -644,10 +673,10 @@ class MirrorManager:
 
     def _recover_needs_confirm(self, runtime: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: list[ProcessIdentity]) -> Optional[bool]:
         """
-        Whether adopting must be confirmed: when the MCDR was not named by its pid, it is shown and has to be.
+        Whether adopting must be confirmed. When the MCDR was not named by its pid, it is shown and must be confirmed.
 
-        :param shown: gets the identity of the one that would be adopted
-        :return: None if it would not be adopted, after telling the source why
+        :param shown: Receives the identity of the process that would be adopted.
+        :return: None if nothing would be adopted, after telling the source why.
         """
         with self._report_api_error(source):
             result = runtime.controller.recover(pid, dry_run=True)
@@ -664,7 +693,7 @@ class MirrorManager:
 
     @new_thread(f"{TITLE}-recover")
     def _recover(self, checked: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: Optional[ProcessIdentity]) -> None:
-        # held like a start: a sync must not find the mirror changing hands between its stop and its restart
+        # A sync must not see the mirror change hands between its stop and restart.
         with self._sync_workflow.hold() as held:
             if not held:
                 prompt = self.rtr("command.recover.fail.syncing", title=False).to_legacy_text()
@@ -692,6 +721,7 @@ class MirrorManager:
                     source.reply(self.rtr("command.recover.no_console", title=False))
 
     def _report_recover_failure(self, runtime: MirrorRuntime, source: CommandSource, result: RecoverResult, pid: Optional[int]) -> None:
+        """Tell ``source`` why nothing was adopted, listing the candidates if there were any."""
         prompt = self.rtr(f"command.recover.fail.{result.outcome.value}", title=False, pid=pid).to_legacy_text()
         source.reply(self.rtr("command._execute.fail", prompt=prompt))
         if result.outcome in (RecoverOutcome.AMBIGUOUS, RecoverOutcome.NOT_FOUND) and result.found:
@@ -700,16 +730,16 @@ class MirrorManager:
     @new_thread(f"{TITLE}-recover")
     def _recover_on_load(self, runtime: MirrorRuntime) -> None:
         """
-        Look for the mirror's MCDR running outside the record, as one started by hand or by an older version is,
-        and adopt it if the config allows and nothing makes it doubtful; otherwise only tell about it.
-        A plain server is never adopted here: a Java process in the launch path says less than an MCDR does.
+        Look for the mirror's MCDR running outside the record, such as one started by hand or by an older plugin version.
+
+        Adopt it if the config allows and nothing makes it doubtful; otherwise only report it.
+        A plain server is never adopted here: a Java process in the launch path is weaker evidence than an MCDR.
         """
         plain = not runtime.config.is_mcdr
         auto = runtime.config.terminal.auto_recover and not plain
-        # held like a manual recover, so that a reload cannot swap the runtime while this one adopts
+        # So a reload cannot swap the runtime during the adoption.
         with self._sync_workflow.hold() as held:
-            # A reload, start or sync claimed it first, within moments of the load.
-            # What it found is then looked at by that one or by a manual recover, not here
+            # A reload, start or sync took the hold first; it or a manual recover handles the process.
             if not held:
                 return
             with self._adopt_lock:
@@ -726,7 +756,7 @@ class MirrorManager:
         reason = "adopted" if adopted else (("plain" if plain else "found") if result.ok else result.outcome.value)
         self.server.logger.warning(self.rtr(f"command.recover.auto.console.{reason}", title=False))
         for info in (result.picked,) if result.picked is not None and result.ok else result.found:
-            # a dry run marks the one it would adopt; left alone, it stays untracked
+            # A dry run marks the process it would adopt; it is left alone, so show it untracked.
             self.server.logger.warning(self._console_process_line(info if adopted else replace(info, origin=Origin.UNTRACKED)))
         if adopted and not result.console:
             self.server.logger.warning(self.rtr("command.recover.no_console", title=False))
@@ -737,7 +767,7 @@ class MirrorManager:
 
     def kill(self, source: CommandSource, context: CommandContext, force: bool = False) -> None:
         action = Action.FORCEKILL if force else Action.KILL
-        # filled by the review: the forced kill ends none but the processes listed then, also once confirmed later
+        # Filled by the review: kill only the processes listed then, even if confirmed later.
         listed: list[frozenset[ProcessIdentity]] = []
         self._run_command(
             "kill",
@@ -759,13 +789,13 @@ class MirrorManager:
         """
         Tell ``source``, before a forced kill is run or confirmed, which processes it would end.
 
-        :param listed: gets the identities of those processes
-        :return: False; None if there is nothing it could end, so there is nothing to confirm
+        :param listed: Receives the identities of those processes.
+        :return: False; None if there is nothing it could end, so there is nothing to confirm.
         """
         with self._report_api_error(source):
             targets = runtime.controller.forcekill_targets()
             if targets is None:
-                # the kill itself reports that it is not supported
+                # The kill itself reports that it is unsupported.
                 return False
             outcome = "unreadable_listener" if targets.unreadable else None if targets.processes else "no_target"
             if outcome is not None:
@@ -789,7 +819,7 @@ class MirrorManager:
         """
         Tell ``source``, before the sync is run or confirmed, what the pre-sync backup would not hold.
 
-        :return: whether the sync has to be confirmed for that; None if no backup can be made, so there is no sync to confirm
+        :return: Whether the sync must be confirmed because of that; None if no backup can be made, so there is no sync to confirm.
         """
         backup = runtime.backup
         if backup is None:
@@ -820,17 +850,17 @@ class MirrorManager:
                 source.reply(self.rtr("command.sync.fail.task_exist"))
                 return
             try:
-                # resolved under the hold, so it cannot be replaced before the sync is done
+                # Resolved under the hold, so it cannot be replaced before the sync is done.
                 runtime = self._active_runtime()
                 if runtime is None:
                     source.reply(self.rtr("manager.unavailable"))
                     return
-                # a reload slipped in after the command was checked; the new config decides
+                # A reload happened since the check; the new config decides.
                 if runtime is not checked and not self._check_permission(runtime, source, "sync"):
                     return
                 self._sync_workflow.run(runtime, source, operator_name(source), on_server_stopped)
             finally:
-                # still under the hold: a reload in between would leave the start to a runtime that is being replaced
+                # Still under the hold, so the restart is not left to a runtime being replaced.
                 if server_stopped:
                     self._run_command("start", source, lambda current: self._start(current, source), confirmable=False)
 
@@ -933,7 +963,7 @@ class MirrorManager:
                 source.reply(self.rtr("command.input.unknown"))
                 return
             if not terminal.alive:
-                # the pipes went with the root, while what it launched may run on: the status calls that a lost console
+                # Pipes closed with the root process, but its children may still run (a lost console).
                 source.reply(self.rtr("command.input.no_console" if snapshot.evidence.members_alive else "command.input.not_running"))
                 return
             if not terminal.send_command(command):
@@ -959,6 +989,7 @@ class MirrorManager:
             self._sync_workflow.on_server_output(info.content)
 
     def on_user_info(self, _: PluginServerInterface, info: Info) -> None:
+        """Cancel a player's pending confirmation once they say anything other than a command under this prefix."""
         operator = info.player
         if operator is None or (info.content and info.content.startswith(self.command_prefix)):
             return
@@ -967,6 +998,7 @@ class MirrorManager:
             self.server.reply(info, self.rtr("command.confirm.cancel", action=task.action))
 
     def on_unload(self) -> None:
+        """Stop adopting, drop pending confirmations and kill the process of the subprocess terminal."""
         with self._adopt_lock:
             self._unloaded = True
         self.confirmations.clear()

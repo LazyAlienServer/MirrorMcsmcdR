@@ -1,6 +1,6 @@
 import platform
 import re
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Optional, Sequence
 
 from mcdreforged.api.all import Serializable
 
@@ -15,9 +15,15 @@ from mirror_mcsmcdr.server.tracker import ProcessTracker
 
 
 class ProxySettingException(Exception):
+    """A proxy has missing or wrong config keys, or cannot be used for another reason."""
 
-    def __init__(self, proxy: str, missing_keys: List[str], reason: Optional[str] = None):
-        """:param reason: why the proxy cannot be used although its keys are right, as a translation key suffix"""
+    def __init__(self, proxy: str, missing_keys: list[str], reason: Optional[str] = None) -> None:
+        """
+        :param proxy: The proxy name, such as ``terminal``.
+        :param missing_keys: The config keys that are missing or wrong.
+        :param reason: Why the proxy cannot be used although its keys are right, as a translation key suffix;
+            None if the keys are the problem.
+        """
         super().__init__("Proxy '{}' {}".format(proxy, reason or "has the incorrect key(s) '{}'".format("', '".join(missing_keys))))
         self.proxy = proxy
         self.missing_keys = missing_keys
@@ -25,13 +31,14 @@ class ProxySettingException(Exception):
 
 
 def _require(proxy: str, config: Serializable, keys: Sequence[str]) -> None:
+    """Raise ProxySettingException if any of ``keys`` is empty in ``config``."""
     missing_keys = [key for key in keys if not getattr(config, key)]
     if missing_keys:
         raise ProxySettingException(proxy, missing_keys)
 
 
 def _build_terminal(config: MirrorConfig, tracker: ProcessTracker) -> TerminalProxy:
-    terminal_types: Dict[str, Callable[[MirrorConfig, ProcessTracker], TerminalProxy]] = {"linux": LinuxProxy, "windows": WindowsProxy, "subprocess": SubprocessProxy}
+    terminal_types: dict[str, Callable[[MirrorConfig, ProcessTracker], TerminalProxy]] = {"linux": LinuxProxy, "windows": WindowsProxy, "subprocess": SubprocessProxy}
     terminal_type = terminal_types.get(config.terminal.proxy_type or platform.system().lower())
     if terminal_type is None:
         raise ProxySettingException("terminal", ["proxy_type"])
@@ -41,31 +48,30 @@ def _build_terminal(config: MirrorConfig, tracker: ProcessTracker) -> TerminalPr
     except ScreenMissing as e:
         raise ProxySettingException("terminal", [], reason="screen_missing") from e
     except ScreenError as e:
-        # the only thing a screen can refuse before it is used, apart from being missing, is its name
+        # Besides ScreenMissing, Screen only rejects the session name up front.
         raise ProxySettingException("terminal", ["terminal_name"]) from e
     except re.error as e:
         raise ProxySettingException("terminal", ["java_name"]) from e
 
 
-def build_backends(config: MirrorConfig, tracker: ProcessTracker) -> Tuple[List[ServerBackend], List[ProxySettingException]]:
+def build_backends(config: MirrorConfig, tracker: ProcessTracker) -> tuple[list[ServerBackend], list[ProxySettingException]]:
     """
     Build the backends the config enables, in the order they are preferred for an action.
 
-    :param tracker: what the terminal records its launches in; it outlives the backends
-    :return: the backends, and an error for each enabled one that could not be set up
+    :param tracker: Where the terminal records its launches; it outlives the backends.
+    :return: The backends, and an error for each enabled one that could not be set up.
     """
     def build_mcsm() -> ServerBackend:
         _require("mcsm", config.mcsm, ["url", "uuid", "remote_uuid", "apikey"])
         return MCSManagerProxy(config.mcsm)
 
-    # The panel controls the mirror wherever it runs, possibly on another host: a local terminal beside it would
-    # force-kill and adopt local processes that may have nothing to do with it, so it is not used at all
-    builders: Tuple[Tuple[bool, Callable[[], ServerBackend]], ...] = (
+    # The panel may run the mirror on another host; a local terminal could force-kill or adopt unrelated local processes.
+    builders: tuple[tuple[bool, Callable[[], ServerBackend]], ...] = (
         (config.mcsm.enable, build_mcsm),
         (config.terminal.enable and not config.mcsm.enable, lambda: _build_terminal(config, tracker)),
     )
-    backends: List[ServerBackend] = []
-    errors: List[ProxySettingException] = []
+    backends: list[ServerBackend] = []
+    errors: list[ProxySettingException] = []
     for enabled, build in builders:
         if not enabled:
             continue

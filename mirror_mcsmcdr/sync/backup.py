@@ -1,7 +1,7 @@
 """
-Backs up the mirror world with the mirror's own PrimeBackup, through its command line tool.
+Backs up the mirror world with the mirror's own PrimeBackup, through PrimeBackup's command line tool.
 
-Nothing here touches MCDR: paths of the main server are relative to the current working directory,
+Nothing here touches MCDR. Paths of the main server are relative to the current working directory;
 paths read from the mirror's files are relative to the mirror's MCDR directory.
 """
 import json
@@ -20,17 +20,17 @@ import psutil
 from mirror_mcsmcdr.mcdr_config import CONFIG_FILE, MCDRConfigError, read_mcdr_config
 
 PRIME_BACKUP_ID = "prime_backup"
-# the first version whose command line tool can make a backup
+# The first version whose command line tool can make a backup.
 MIN_PRIME_BACKUP_VERSION = (1, 13, 0)
 
-# MCDR's own constants (mcdreforged.constants.plugin_constant), so that plugins are found like MCDR finds them
+# Same as MCDR's mcdreforged.constants.plugin_constant.
 _PLUGIN_CONFIG_DIRECTORY = "config"
 _PLUGIN_META_FILE = "mcdreforged.plugin.json"
 _LINK_DIRECTORY_PLUGIN_FILE = "mcdreforged.linked_directory_plugin.json"
 _PACKED_PLUGIN_SUFFIXES = (".mcdr", ".pyz")
 _DISABLED_PLUGIN_SUFFIX = ".disabled"
 
-# PrimeBackup's own defaults (prime_backup.config), for the keys its config file leaves out
+# PrimeBackup's defaults (prime_backup.config) for keys its config file leaves out.
 _DB_FILE_NAME = "prime_backup.db"
 _DEFAULT_STORAGE_ROOT = "./pb_files"
 _DEFAULT_SOURCE_ROOT = "./server"
@@ -38,7 +38,7 @@ _DEFAULT_TARGETS = ["world"]
 _DEFAULT_IGNORE_PATTERNS = ["session.lock"]
 
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
-# a log line of PrimeBackup's command line tool; it is meant for humans, so anything unexpected is a failure
+# The CLI output is meant for humans, so anything unexpected counts as a failure.
 _BACKUP_DONE = re.compile(r"^\[[^\]\n]*\] Create backup #(\d+) done", re.MULTILINE)
 _OUTPUT_TAIL_LINES = 20
 _VERSION_PROBE_TIMEOUT = 30
@@ -46,24 +46,30 @@ _VERSION_PROBE_TIMEOUT = 30
 
 class BackupError(Exception):
     """
-    A reason why there is no backup; ``reason`` names a translation below ``command.sync.backup.reason``.
+    Why there is no backup; ``reason`` names a translation below ``command.sync.backup.reason``.
 
-    That translation is shown in game, so it must not use the values that reveal paths; those go to the console as :attr:`detail`.
+    That translation is shown in game, so it must not use the values that reveal paths.
+    Those go to the console as :attr:`detail`.
     """
 
     def __init__(self, reason: str, output: str = "", **kwargs: Any) -> None:
+        """
+        :param output: What the command line tool printed; empty if it did not run.
+        :param kwargs: Values for the translation.
+        """
         super().__init__(reason, kwargs)
         self.reason = reason
         self.kwargs = kwargs
-        # what the command line tool printed, if it ran
         self.output = output
 
     @property
     def detail(self) -> str:
+        """The translation values as ``key=value`` pairs, for the console only."""
         return ", ".join(f"{key}={value}" for key, value in self.kwargs.items())
 
     @property
     def output_tail(self) -> str:
+        """The last lines of :attr:`output`."""
         return "\n".join(self.output.splitlines()[-_OUTPUT_TAIL_LINES:])
 
 
@@ -72,7 +78,7 @@ class BackupUnavailable(BackupError):
 
     @classmethod
     def from_mcdr_config(cls, error: MCDRConfigError) -> "BackupUnavailable":
-        """For the mirror's MCDR config that cannot be read, or holds something MCDR does not accept."""
+        """Make the error for a mirror MCDR config that cannot be read or holds something MCDR does not accept."""
         if error.error is None:
             return cls("mcdr_config_invalid", path=str(error.path), option="/")
         return cls("mcdr_config_unreadable", path=str(error.path), error=str(error.error))
@@ -87,7 +93,7 @@ class BackupWarning:
     """
     A setting of the mirror's PrimeBackup that keeps part of what the sync overwrites out of the backup.
 
-    ``key`` names a translation below ``command.sync.backup.warning``; it may reveal paths, so it is for the console only.
+    ``key`` names a translation below ``command.sync.backup.warning``. Its values may reveal paths, so it is for the console only.
     """
 
     key: str
@@ -102,13 +108,10 @@ class ResolvedBackup:
     plugin_path: str
     plugin_version: str
     config_path: str
-    # the "backup" section of the mirror's PrimeBackup config
     backup_config: dict[str, Any]
     storage_path: str
     source_path: str
-    # the directories the sync copies into, as configured or derived
     targets: tuple[str, ...]
-    # what the sync copies into each target: its worlds and extra paths, relative and joined with "/"
     paths: tuple[str, ...]
 
 
@@ -116,22 +119,22 @@ class ResolvedBackup:
 class _PluginFile:
     plugin_id: Any
     version: Any
-    # what the interpreter runs: the packed file, the plugin directory or the target of a link
     runnable_path: Path
 
 
 class MirrorBackup:
     """
-    Resolves the mirror's PrimeBackup and backs the mirror up with it, with its settings as they are.
+    Finds the mirror's PrimeBackup and backs the mirror up with it, using its settings as they are.
 
-    Nothing is cached: every call reads the mirror's files again, so a result is only as current as the call.
+    Nothing is cached: every call reads the mirror's files again.
     """
 
     def __init__(self, mcdr_path: Optional[str], sync_patterns: list[str], timeout: float) -> None:
         """
-        :param mcdr_path: the mirror's MCDR directory, None for a plain server, which has none
-        :param sync_patterns: the sync's ignore and retain patterns, which it does not copy
-        :param timeout: seconds a backup may take
+        :param mcdr_path: The mirror's MCDR directory; None for a plain server, which has none.
+        :param sync_patterns: The sync's ignore and retain patterns; the sync does not copy what they match.
+        :param timeout: Seconds a backup may take.
+        :raises ValueError: ``timeout`` is not positive.
         """
         if timeout <= 0:
             raise ValueError("sync.backup.timeout must be positive")
@@ -139,15 +142,14 @@ class MirrorBackup:
         self.sync_patterns = sync_patterns
         self.timeout = timeout
 
-    # ---------- resolution ----------
-
     def resolve(self, targets: Sequence[str], paths: Sequence[str]) -> ResolvedBackup:
         """
-        Locate the mirror's PrimeBackup: its plugin, its config, its storage and the directory it backs up.
+        Find the mirror's PrimeBackup: its plugin, its config, its storage and the directory it backs up.
 
-        :param targets: the directories the sync copies into. A sync passes those it copies into,
-            so that what is backed up and checked is what gets overwritten
-        :param paths: what the sync copies into them, relative to each and joined with "/"
+        :param targets: The directories the sync copies into. Pass exactly those,
+            so that what is backed up and checked is what gets overwritten.
+        :param paths: What the sync copies into each target, relative and joined with "/".
+        :raises BackupUnavailable: PrimeBackup cannot be found or its settings cannot be read.
         """
         if not self.mcdr_path:
             raise BackupUnavailable("plain_server")
@@ -193,17 +195,17 @@ class MirrorBackup:
     @staticmethod
     def _plugin_directories(mcdr_path: Path, mcdr_config: dict[str, Any]) -> list[Path]:
         directories = mcdr_config.get("plugin_directories", ["plugins"])
-        # MCDR reads a null as no plugin directory at all
+        # MCDR reads null as no plugin directory at all.
         if directories is None:
             directories = []
         if not isinstance(directories, list) or not all(isinstance(directory, str) for directory in directories):
             raise BackupUnavailable("mcdr_config_invalid", path=str(mcdr_path / CONFIG_FILE), option="plugin_directories")
-        # MCDR drops duplicates as Paths, so "plugins" and "./plugins" are one directory
+        # MCDR drops duplicates as Paths, so "plugins" and "./plugins" are one directory.
         return list(dict.fromkeys(mcdr_path / directory for directory in directories))
 
     @classmethod
     def _find_plugin(cls, mcdr_path: Path, directories: list[Path]) -> _PluginFile:
-        # every entry is read: stopping at the first match would hide a duplicate
+        # Stopping at the first match would hide a duplicate.
         found: list[_PluginFile] = []
         for directory in directories:
             if not directory.is_dir():
@@ -211,13 +213,13 @@ class MirrorBackup:
             try:
                 names = os.listdir(directory)
             except OSError as e:
-                # it may hold the plugin, so passing over it could hide a duplicate as well
+                # Skipping it could hide a duplicate.
                 raise BackupUnavailable("plugin_directory_unreadable", path=str(directory), error=str(e)) from e
             for name in names:
                 plugin = cls._read_plugin(mcdr_path, directory / name)
                 if plugin is None or plugin.plugin_id != PRIME_BACKUP_ID:
                     continue
-                # the same plugin reached twice, e.g. through two spellings of one directory, is still one plugin
+                # The same plugin reached twice, e.g. through two spellings of one directory.
                 if not any(_same_path(plugin.runnable_path, other.runnable_path) for other in found):
                     found.append(plugin)
         if not found:
@@ -232,13 +234,13 @@ class MirrorBackup:
     @staticmethod
     def _read_plugin(mcdr_path: Path, path: Path) -> Optional[_PluginFile]:
         """
-        Read the metadata of a plugin as MCDR recognizes it (mcdreforged.plugin.plugin_factory).
+        Read a plugin's metadata the way MCDR recognizes plugins (mcdreforged.plugin.plugin_factory).
 
-        :return: None if MCDR would not load ``path`` as a packed or directory plugin, or its metadata is unreadable
+        :return: None if MCDR would not load ``path`` as a packed or directory plugin, or its metadata cannot be read.
         """
         try:
             if path.is_file():
-                # a disabled file ends with ".disabled", so its suffix rules it out already
+                # A ".disabled" file already fails the suffix check.
                 suffix = path.name[path.name.rfind("."):] if "." in path.name else ""
                 if suffix not in _PACKED_PLUGIN_SUFFIXES:
                     return None
@@ -246,7 +248,7 @@ class MirrorBackup:
                     meta = json.load(file)
                 runnable_path = path
             elif path.is_dir() and not path.name.endswith(_DISABLED_PLUGIN_SUFFIX):
-                # MCDR does not take a python package as a directory plugin
+                # MCDR does not load a Python package as a directory plugin.
                 if (path / "__init__.py").is_file():
                     return None
                 if (path / _PLUGIN_META_FILE).is_file():
@@ -256,7 +258,7 @@ class MirrorBackup:
                         link = json.load(file)
                     if not isinstance(link, dict) or not isinstance(link.get("target"), str):
                         return None
-                    # MCDR resolves the target against its working directory
+                    # MCDR resolves the target against its working directory.
                     runnable_path = Path(os.path.abspath(mcdr_path / link["target"]))
                 else:
                     return None
@@ -265,7 +267,7 @@ class MirrorBackup:
             else:
                 return None
         except (OSError, ValueError, zipfile.BadZipFile, KeyError):
-            # MCDR cannot load it either, so it is not the PrimeBackup the mirror runs
+            # MCDR cannot load it either.
             return None
         if not isinstance(meta, dict):
             return None
@@ -287,7 +289,7 @@ class MirrorBackup:
         use_working_directory = backup_config.get("source_root_use_mcdr_working_directory", False)
         if not isinstance(use_working_directory, bool):
             raise BackupUnavailable("pb_config_invalid", path=str(plugin_config_path), option="backup.source_root_use_mcdr_working_directory")
-        # the plugin reads this switch from the running MCDR, the command line tool ignores it
+        # The plugin reads this switch from the running MCDR; the command line tool ignores it.
         if use_working_directory:
             source_root = mcdr_config.get("working_directory", "server")
             if not isinstance(source_root, str):
@@ -298,23 +300,25 @@ class MirrorBackup:
                 raise BackupUnavailable("pb_config_invalid", path=str(plugin_config_path), option="backup.source_root")
         return Path(os.path.abspath(mcdr_path / source_root))
 
-    # ---------- checks ----------
-
     def probe(self, resolved: ResolvedBackup) -> None:
-        """Run ``--version``: an interpreter without PrimeBackup's dependencies fails here."""
+        """
+        Run PrimeBackup with ``--version``; this fails for an interpreter without PrimeBackup's dependencies.
+
+        :raises BackupUnavailable: The command did not succeed.
+        """
         code, output = _run([sys.executable, resolved.plugin_path, "--version"], resolved.mcdr_path, _VERSION_PROBE_TIMEOUT)
         if code != 0:
             raise BackupUnavailable("probe_failed", output=output, code=code)
 
     def warnings(self, resolved: ResolvedBackup) -> list[BackupWarning]:
         """
-        Where the mirror's PrimeBackup settings differ from the sync settings, so that its backup
-        would not hold everything the sync overwrites.
+        List the mirror's PrimeBackup settings that keep part of what the sync overwrites out of the backup.
 
-        The backup is made with those settings anyway; this is what whoever syncs has to be told first.
+        The backup is made with those settings anyway; the warnings are what the operator has to be told first.
+
+        :raises BackupUnavailable: A setting of the PrimeBackup config is invalid.
         """
         found: list[BackupWarning] = []
-        # nothing is overwritten, so nothing can be missing from the backup
         if not resolved.targets or not resolved.paths:
             return found
         targets = [os.path.abspath(target) for target in resolved.targets]
@@ -329,7 +333,7 @@ class MirrorBackup:
         if untargeted:
             found.append(BackupWarning("worlds_not_targeted", {"worlds": ", ".join(untargeted), "targets": ", ".join(patterns)}))
 
-        # only the same string is known to leave out the same: patterns are not compared by what they match
+        # Compared as strings: only an identical pattern is known to leave out the same files.
         ignored = [
             pattern
             for pattern in (*self._patterns(resolved, "ignore_patterns", _DEFAULT_IGNORE_PATTERNS), *self._patterns(resolved, "ignored_files", []))
@@ -345,7 +349,7 @@ class MirrorBackup:
         if resolved.backup_config.get("creation_skip_missing_file", False):
             found.append(BackupWarning("creation_skip_missing_file"))
 
-        # the sync deletes what only the target has, which would be the backup itself
+        # The sync deletes what only the target has, which would include the backup storage.
         for path in (os.path.join(target, *path.split("/")) for target in targets for path in resolved.paths):
             if _is_inside(resolved.storage_path, path):
                 found.append(BackupWarning("storage_in_world", {"storage": resolved.storage_path, "world": path}))
@@ -361,15 +365,16 @@ class MirrorBackup:
     @staticmethod
     def _untargeted_worlds(resolved: ResolvedBackup, patterns: list[str]) -> list[str]:
         """
-        The top-level names of the synced paths that PrimeBackup does not select:
-        it matches gitignore patterns against the entries of its source directory.
+        Return the top-level names of the synced paths that PrimeBackup's ``backup.targets`` does not select.
+
+        PrimeBackup matches these gitignore patterns against the entries of its source directory.
         """
         try:
             spec = pathspec.GitIgnoreSpec.from_lines(patterns)
         except ValueError as e:
             raise BackupUnavailable("pb_config_invalid", path=resolved.config_path, option="backup.targets", error=str(e)) from e
         try:
-            # matched as they are spelled on disk, also where the file system ignores case
+            # Match the names as spelled on disk, also on case-insensitive file systems.
             entries = {os.path.normcase(entry): entry for entry in os.listdir(resolved.source_path)}
         except OSError:
             entries = {}
@@ -377,16 +382,16 @@ class MirrorBackup:
         return [name for name in names if not spec.match_file(entries.get(os.path.normcase(name), name))]
 
     def has_existing_path(self, resolved: ResolvedBackup) -> bool:
-        """Whether a target holds one of the paths yet; if none does, the sync has nothing to overwrite."""
+        """Whether a target already holds one of the paths; if none does, the sync overwrites nothing."""
         return any(os.path.lexists(os.path.join(target, *path.split("/"))) for target in resolved.targets for path in resolved.paths)
-
-    # ---------- backup ----------
 
     def make(self, resolved: ResolvedBackup, operator: str) -> int:
         """
         Make a backup with the mirror's PrimeBackup, as it is configured.
 
-        :return: the id of the new backup
+        :param operator: Who started the sync; it goes into the backup comment.
+        :return: The id of the new backup.
+        :raises BackupFailed: The command line tool failed, timed out or did not report exactly one backup.
         """
         command = [
             sys.executable, resolved.plugin_path,
@@ -400,7 +405,12 @@ class MirrorBackup:
 
 
 def _parse_make_output(code: int, output: str) -> int:
-    """Judge the output of ``make``: it must succeed and name one backup."""
+    """
+    Check the result of ``make``: it must succeed and name exactly one backup.
+
+    :return: The id of the backup.
+    :raises BackupFailed: The command failed or the output does not name exactly one backup.
+    """
     if code != 0:
         raise BackupFailed("exit_code", output=output, code=code)
     ids = set(_BACKUP_DONE.findall(output))
@@ -415,7 +425,9 @@ def _run(command: list[str], cwd: str, timeout: float) -> tuple[int, str]:
     """
     Run ``command`` without a console window and return its exit code and merged output.
 
-    On timeout the process and everything it started is killed and gone before this returns.
+    On timeout, the process and every process it started are killed before this returns.
+
+    :raises BackupFailed: The command could not be started or timed out.
     """
     environment = dict(os.environ, PYTHONIOENCODING="utf8")
     creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -444,7 +456,8 @@ def _run(command: list[str], cwd: str, timeout: float) -> tuple[int, str]:
 
 
 def _kill_tree(process: "subprocess.Popen[bytes]") -> None:
-    # a venv interpreter on Windows is a launcher that runs the real interpreter as its child
+    """Kill ``process`` and all its descendants, then wait for them."""
+    # On Windows, a venv interpreter is a launcher that runs the real interpreter as its child.
     try:
         children = psutil.Process(process.pid).children(recursive=True)
     except psutil.Error:
@@ -464,7 +477,7 @@ def _version_supported(version: Any) -> bool:
     if match is None:
         return False
     core = tuple(int(part) for part in match.group(1, 2, 3))
-    # a pre-release comes before its release
+    # A pre-release comes before its release.
     return core > MIN_PRIME_BACKUP_VERSION or (core == MIN_PRIME_BACKUP_VERSION and match.group(4) is None)
 
 
@@ -476,7 +489,7 @@ def _same_path(a: Path, b: Path) -> bool:
 
 
 def _same_directory(a: str, b: str) -> bool:
-    """Compare by filesystem identity; directories that do not exist yet by their normalized real paths."""
+    """Whether two directories are the same; directories that do not exist yet are compared by normalized real path."""
     if os.path.exists(a) and os.path.exists(b):
         return os.path.samefile(a, b)
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
@@ -488,5 +501,5 @@ def _is_inside(path: str, directory: str) -> bool:
     try:
         return os.path.commonpath([path, directory]) == directory
     except ValueError:
-        # different drives
+        # The paths are on different drives.
         return False

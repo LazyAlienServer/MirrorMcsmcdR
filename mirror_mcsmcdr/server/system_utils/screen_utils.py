@@ -7,51 +7,55 @@ from typing import Optional, Sequence
 
 
 class ScreenError(RuntimeError):
-    """A screen command failed, or what became of it cannot be told."""
+    """A screen command failed, or its result cannot be determined."""
 
 
 class ScreenMissing(ScreenError):
-    """There is no screen to run in the PATH of this process: it is not installed, or MCDR was started with a PATH without it."""
+    """No screen executable is in the PATH of this process: it is not installed, or MCDR was started with a PATH that lacks it."""
 
 
 class Screen:
     """
-    A detached GNU screen session with the server launched from the shell inside it, addressed by its pid.
+    A detached GNU screen session whose shell launches the server, addressed by the session pid.
 
-    The pid is set by :meth:`create`, or given by whoever kept it from an earlier launch.
+    The pid is set by :meth:`create`, or passed in by a caller that kept it from an earlier launch.
     Every method may be called from any thread.
     """
 
-    # screen accepts 80 bytes after -S, and "<pid>." takes up to 8 of them
+    # screen accepts 80 bytes after -S, and the "<pid>." prefix takes up to 8 of them.
     _MAX_NAME_BYTES = 64
-    # screen rebuilds a command received through -X in a 768 byte buffer and cuts off the rest without an error
+    # screen rebuilds a command received through -X in a 768 byte buffer and silently cuts off the rest.
     _MAX_STUFF_BYTES = 740
     _COMMAND_TIMEOUT = 5.0
     _DISCOVERY_TIMEOUT = 2.0
     _LIVE_STATES = ("attached", "detached")
 
-    # Shared by all sessions: a new session is told from the difference between two listings,
-    # which another mirror creating a session of the same name in between would spoil.
-    # Taken before the lock of the instance, never the other way round.
+    # Shared: a new session is found by diffing two listings, which a same-named session from another mirror would break.
+    # Acquire before the instance lock.
     _create_lock = Lock()
 
     @staticmethod
     def require() -> None:
-        """:raise ScreenMissing: if no screen would be found to run"""
-        # looked up as subprocess looks it up, in the PATH of this process
+        """
+        Check that screen can be run.
+
+        :raises ScreenMissing: No screen executable is found in PATH.
+        """
         if shutil.which("screen") is None:
             raise ScreenMissing("screen is not found in PATH")
 
     def __init__(self, name: str, path: str, pid: Optional[int] = None, window: str = "0") -> None:
         """
-        :param window: the window commands are typed into; a session the plugin creates has only window 0
-        :raise ScreenError: if screen cannot address a session of this name
+        :param name: The session name.
+        :param path: The working directory the session starts in.
+        :param pid: The pid of an existing session; None until :meth:`create` starts one.
+        :param window: The window commands are typed into; a session the plugin creates has only window 0.
+        :raises ScreenError: screen cannot address a session with this name.
         """
         if not name or len(name.encode()) > self._MAX_NAME_BYTES or any(ord(char) < 0x20 or ord(char) == 0x7F for char in name):
             raise ScreenError(f"Invalid screen name {name!r}: 1 to {self._MAX_NAME_BYTES} bytes without control characters are required")
         self.name = name
         self.path = path
-        # None until a session is created or given
         self.pid = pid
         self.window = window
         self._lock = Lock()
@@ -59,7 +63,9 @@ class Screen:
 
     def exists(self) -> bool:
         """
-        :raise ScreenError: if the sessions could not be listed
+        Whether the session is alive.
+
+        :raises ScreenError: The sessions could not be listed.
         """
         with self._lock:
             return self._session_pid() is not None
@@ -68,11 +74,11 @@ class Screen:
         """
         Start a session in ``path`` and type ``command`` into its shell.
 
-        The session closes itself when the command ends successfully, and stays open for inspection when it fails.
+        The session closes itself when the command succeeds, and stays open for inspection when it fails.
 
-        :raise ScreenError: if the session could not be started, or could not be told from the others.
-            In the last case a session that nothing refers to may be left behind.
-            :attr:`pid` is set if a session was started that may be running the command after all
+        :raises ScreenError: The session could not be started, or could not be told apart from the others.
+            In the second case a session that nothing refers to may be left behind.
+            :attr:`pid` stays set if a started session may still be running the command.
         """
         with self._create_lock, self._lock:
             text = self._stuff_text(command + "&&exit")
@@ -90,9 +96,9 @@ class Screen:
         """
         Type a command into the session.
 
-        Returning means that screen took the command, not that whatever runs in the session acted on it.
+        Returning means that screen accepted the command, not that the program in the session acted on it.
 
-        :raise ScreenError: if there is no session, or screen did not take the command
+        :raises ScreenError: There is no session, or screen did not accept the command.
         """
         with self._lock:
             text = self._stuff_text(command)
@@ -103,11 +109,11 @@ class Screen:
 
     def quit(self) -> None:
         """
-        Close the session, which hangs up on everything in it; nothing happens if there is none.
+        Close the session, which hangs up on every process in it; does nothing if there is no session.
 
         The session may take a moment to disappear after this returns.
 
-        :raise ScreenError: if the session is still there and screen did not take the command
+        :raises ScreenError: The session is still there and screen did not accept the command.
         """
         with self._lock:
             pid = self._session_pid()
@@ -116,28 +122,28 @@ class Screen:
             try:
                 self._send_to(pid, ["-X", "quit"])
             except ScreenError:
-                # it may have ended by itself in the meantime, which is just as good
+                # The session may have ended by itself in the meantime, which is just as good.
                 if self._session_pid() is not None:
                     raise
 
     def _session_pid(self) -> Optional[int]:
-        """The pid of the session if it is alive."""
+        """Return the pid of the session if it is alive; None otherwise."""
         if self.pid is not None and (self.pid, self.name) in self._sessions():
             return self.pid
         return None
 
     def _sessions(self) -> set[tuple[int, str]]:
         """
-        The live sessions of this user as (pid, name). A dead socket waiting for ``screen -wipe`` is not one.
+        Return the live sessions of this user as (pid, name) pairs. A dead socket waiting for ``screen -wipe`` is not live.
 
-        :raise ScreenError: if the listing is not recognized, since "none" would make the callers forget their session
+        :raises ScreenError: The listing is not recognized; returning no sessions would make callers forget their session.
         """
         listing = self._run(["-ls"])
         output = self._output(listing)
         sessions = set()
         recognized = "No Sockets found" in output
         for line in listing.stdout.splitlines():
-            # "\t<pid>.<name>\t(<date>)\t(<state>)", the date only since screen 4.1
+            # Lines look like "\t<pid>.<name>\t(<date>)\t(<state>)"; the date is present only since screen 4.1.
             fields = line.strip().split("\t")
             pid, _, name = fields[0].partition(".")
             if len(fields) < 2 or not pid.isdigit() or not name:
@@ -150,7 +156,7 @@ class Screen:
         return sessions
 
     def _discover(self, known: set[tuple[int, str]]) -> int:
-        """Wait for the session that was just started to show up, which happens a moment after screen returns."""
+        """Wait for the session just started to appear, which happens a moment after screen returns, and return its pid."""
         deadline = time.monotonic() + self._DISCOVERY_TIMEOUT
         while True:
             new = [pid for pid, name in self._sessions() - known if name == self.name]
@@ -166,8 +172,8 @@ class Screen:
         """
         Close a session that could not be used.
 
-        :return: what is left to say about it: nothing if it is gone.
-            Otherwise :attr:`pid` stays set, since the launch may have gone through after all
+        :return: An empty string if the session is gone. Otherwise a note for the error message,
+            and :attr:`pid` stays set, since the launch may have gone through after all.
         """
         try:
             self._send_to(pid, ["-X", "quit"])
@@ -182,7 +188,7 @@ class Screen:
         return ""
 
     def _send_to(self, pid: int, args: Sequence[str]) -> None:
-        # always by pid: the name alone is ambiguous as soon as two mirrors share it
+        # Always address by pid: the name alone is ambiguous when two mirrors share it.
         sent = self._run(["-S", f"{pid}.{self.name}", *args])
         if sent.returncode != 0:
             raise ScreenError(f"Screen {self.name} rejected `{' '.join(args[:3])}`: {self._output(sent)}")
@@ -191,7 +197,7 @@ class Screen:
         try:
             return subprocess.run(["screen", *args], cwd=cwd, capture_output=True, text=True, errors="replace", timeout=self._COMMAND_TIMEOUT)
         except FileNotFoundError as error:
-            # also raised for a working directory that is gone
+            # Also raised when the working directory is gone.
             missing = ScreenMissing if shutil.which("screen") is None else ScreenError
             raise missing(f"Cannot run screen: {error}") from error
         except OSError as error:
@@ -205,21 +211,21 @@ class Screen:
 
     def _stuff_text(self, line: str) -> str:
         """
-        One line of input, followed by Enter, in the form the ``stuff`` command of the installed screen types it literally.
+        Encode one line of input plus Enter so that the installed screen's ``stuff`` command types it literally.
 
-        :raise ScreenError: if the line is longer than screen can take
+        :raises ScreenError: The line is longer than screen accepts.
         """
         if self._parses_remote_commands is None:
-            # "Screen version 4.09.01 (GNU) 20-Aug-23"; anything unreadable is taken for a current version
+            # The output looks like "Screen version 4.09.01 (GNU) 20-Aug-23"; an unreadable version is taken as current.
             version = re.search(r"Screen version (\d+)\.(\d+)", self._output(self._run(["-v"])))
             self._parses_remote_commands = version is None or (int(version.group(1)), int(version.group(2))) >= (4, 1)
         if not self._parses_remote_commands:
-            # up to 4.0 the text is typed exactly as it is given
+            # Up to 4.0, the text is typed exactly as given.
             return line + "\n"
-        # Since 4.1 a command received through -X is parsed like a line of screenrc, even without a shell in between:
+        # Since 4.1, a command received through -X is parsed like a screenrc line, even without a shell in between:
         # ^x is a control character, \ an escape and $ a variable.
         text = line.replace("\\", "\\\\").replace("^", "\\^").replace("$", "\\$") + "\n"
-        # a double quote costs one more byte when screen rebuilds the command
+        # A double quote costs one more byte when screen rebuilds the command.
         size = len(text.encode()) + text.count('"')
         if size > self._MAX_STUFF_BYTES:
             raise ScreenError(f"The command is too long for screen ({size} bytes, at most {self._MAX_STUFF_BYTES}): put it into a script and run that instead")

@@ -5,6 +5,8 @@ from mcdreforged.api.all import CommandSource
 
 
 class ConfirmationTask:
+    """A command waiting for its operator to confirm it."""
+
     def __init__(self, action: str, source: CommandSource, callback: Callable[[], object]) -> None:
         self.action = action
         self.source = source
@@ -23,10 +25,18 @@ class ConfirmationManager:
     """Holds at most one pending confirmation per operator."""
 
     def __init__(self, on_timeout: Callable[[ConfirmationTask], None]) -> None:
+        """:param on_timeout: Called from the timer thread with a task that expired."""
         self.on_timeout = on_timeout
         self.tasks: Dict[str, ConfirmationTask] = {}
 
     def request(self, operator: str, action: str, source: CommandSource, callback: Callable[[], object], timeout: float) -> None:
+        """
+        Park ``callback`` until ``operator`` confirms it.
+
+        Cancel any pending task of ``operator`` first; its timer would otherwise remove this one.
+
+        :param timeout: Seconds until the task expires.
+        """
         task = ConfirmationTask(action, source, callback)
         task.timer = Timer(timeout, self._timeout, args=(operator,))
         self.tasks[operator] = task
@@ -38,12 +48,22 @@ class ConfirmationManager:
             self.on_timeout(task)
 
     def cancel(self, operator: str) -> Optional[ConfirmationTask]:
+        """
+        Drop the pending task of ``operator`` without running it.
+
+        :return: The dropped task; None if there was none.
+        """
         task = self.tasks.pop(operator, None)
         if task is not None:
             task.cancel()
         return task
 
     def confirm(self, operator: str) -> Optional[ConfirmationTask]:
+        """
+        Run the pending task of ``operator`` and drop it.
+
+        :return: The task that ran; None if there was none.
+        """
         task = self.cancel(operator)
         if task is not None:
             task.execute()

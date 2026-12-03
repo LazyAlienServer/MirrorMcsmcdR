@@ -1,8 +1,8 @@
 import subprocess
 import sys
 
-# Runs in a process of its own: a process is attached to one console at a time,
-# and detaching MCDR from its own console to borrow another one would break its console input.
+# The helper runs in its own process because a process is attached to one console at a time;
+# detaching MCDR from its own console to borrow another would break MCDR's console input.
 _TYPE_INTO_CONSOLE = r"""
 import ctypes, sys
 from ctypes import wintypes
@@ -53,12 +53,12 @@ sys.exit(0 if ok and written.value == len(records) else 1)
 
 def send_console_command(pid: int, command: str) -> bool:
     """
-    Type a command, followed by Enter, into the console window that the given process runs in.
+    Type a command, followed by Enter, into the console window the given process runs in. Windows only.
 
-    Windows only. Whatever reads that console receives the command,
-    which is the given process itself or the one that launched it and shares the console with it.
+    Whatever reads that console receives the command: the given process itself,
+    or the process that launched it and shares its console.
 
-    :return: whether the command was typed; ``False`` if the process is gone or has no console
+    :return: Whether the command was typed; False if the process is gone or has no console.
     """
     return _run_helper(str(pid), command)
 
@@ -69,6 +69,7 @@ def has_console(pid: int) -> bool:
 
 
 def _run_helper(*args: str) -> bool:
+    """Run the console helper script with ``args``; True if it exits with 0 within 10 seconds."""
     assert sys.platform == "win32"
     try:
         return subprocess.run(

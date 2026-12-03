@@ -6,11 +6,9 @@ from mirror_mcsmcdr.config.synchronize_config import SynchronizationConfig
 
 class DisplayConfig(Serializable):
     server_name: str = 'Mirror'
-    # what game messages leave out about processes; the console always gets everything
     protected_process_info: List[Literal['name', 'pid']] = []
 
 class MirrorConfig(Serializable):
-    # the mirror's directory: where the terminal launches it, and with is_mcdr the mirror's MCDR directory
     root_path: str = "./Mirror"
     is_mcdr: bool = True
     mcsm: MCSMConfig = MCSMConfig()
