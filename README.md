@@ -72,7 +72,7 @@
 | `!!mirror stop -r`                      | `正在停止`时重新发送停止指令        |
 | `!!mirror kill`                         | 终止镜像服                          |
 | `!!mirror kill -f`                      | 强制终止镜像服（terminal 代理） |
-| `!!mirror recover [pid]`                | 接管未跟踪的镜像服（terminal 代理） |
+| `!!mirror recover [-a] [pid]`           | 接管未跟踪的镜像服，`-a`连同所在终端一起接管（terminal 代理） |
 | `!!mirror sync`                         | 同步文件                            |
 | `!!mirror confirm`                      | 确认待执行操作                      |
 | `!!mirror reload`                       | 热重载镜像服配置                    |
@@ -296,7 +296,18 @@ terminal:
   - `windows`代理：MCDR所在的控制台窗口；
   - `linux`代理：MCDR所在的screen会话和窗口，可以是用户自己的、有多个窗口的会话；
   - `subprocess`代理，或MCDR不在控制台或screen中：没有控制台，接管后状态带有`已失去控制台`，只能用`kill -f`结束。
-- 控制台不属于插件：`kill`和`kill -f`只结束MCDR及其子进程，不关闭用户的命令行窗口或screen会话。
+- 控制台不属于插件：`kill`和`kill -f`只结束MCDR及其子进程，不关闭用户的命令行窗口或screen会话（使用`-a`时除外，见下文）。
+
+`!!mirror recover -a`（或`--full`）在接管MCDR的同时，接管它所在的终端，之后插件像对待自己启动的终端一样关闭它：
+- 终端是指：
+  - `linux`代理：MCDR所在的整个screen会话，包括其他窗口；
+  - `windows`代理：MCDR所在控制台窗口中最外层的进程，例如双击`start.bat`时的`cmd.exe`、Windows Terminal标签页中的`pwsh.exe`。Windows Terminal、资源管理器等窗口宿主本身不会被接管。
+- 找不到这样的终端时不会接管，例如MCDR不在screen中，或MCDR独占一个控制台窗口。此时请使用`!!mirror recover`；
+- 即使指定了PID，也需要`!!mirror confirm`确认。插件会列出终端中的所有进程，确认前终端中出现了未列出的进程时不会接管，请重新执行；
+- 已经用`!!mirror recover`接管了MCDR时，可以再执行`!!mirror recover -a`接管它所在的终端；
+- 接管后，终端中的所有进程都会加入记录，`kill -f`会结束它们并关闭终端，包括其他screen窗口中与镜像服无关的程序。MCDR退出后，其他窗口中仍有程序在运行时，状态会带有`未找到MCDR进程`，请使用`kill -f`结束它们。在插件自己启动的screen会话中另开窗口运行程序时也是如此；
+- 镜像服退出后终端中只剩shell时，状态为`已停止`。`stop`或`kill`等到镜像服停止后，插件会关闭终端；在镜像服自己的控制台中停止时，终端会保留到下一次`start`，插件在启动新的镜像服之前关闭它；
+- 插件加载时的自动接管只接管MCDR，不会连同终端一起接管。
 
 插件加载时也会查找一次，并按[`auto_recover`](#terminal-通过命令行启动镜像服终端的配置)自动接管或只提示。
 

@@ -72,7 +72,7 @@ The default command prefix is `!!mirror`.
 | `!!mirror stop -r`                      | Send the stop command again while `stopping`            |
 | `!!mirror kill`                         | Terminate the mirror server                             |
 | `!!mirror kill -f`                      | Force-terminate the mirror server (terminal proxies) |
-| `!!mirror recover [pid]`                | Adopt an untracked mirror server (terminal proxies) |
+| `!!mirror recover [-a] [pid]`           | Adopt an untracked mirror server; `-a` adopts its terminal too (terminal proxies) |
 | `!!mirror sync`                         | Synchronize files                                       |
 | `!!mirror confirm`                      | Confirm a pending operation                             |
 | `!!mirror reload`                       | Hot-reload the mirror configuration                     |
@@ -300,7 +300,18 @@ With `is_mcdr` set to `false`, the plugin looks for a Java process whose working
   - `windows` proxy: the console window of the MCDR;
   - `linux` proxy: the screen session and window of the MCDR, which may be the user's own session with several windows;
   - `subprocess` proxy, or an MCDR outside any console or screen: there is no console; after adopting, the status carries `Console lost`, and only `kill -f` can end it.
-- The console does not belong to the plugin: `kill` and `kill -f` end only the MCDR and its children, and leave the user's command prompt window or screen session open.
+- The console does not belong to the plugin: `kill` and `kill -f` end only the MCDR and its children, and leave the user's command prompt window or screen session open (except with `-a`; see below).
+
+`!!mirror recover -a` (or `--full`) adopts the terminal the MCDR runs in together with the MCDR; from then on the plugin closes that terminal as it closes a terminal it started itself:
+- The terminal is:
+  - `linux` proxy: the whole screen session of the MCDR, its other windows included;
+  - `windows` proxy: the outermost process in the console window of the MCDR, such as the `cmd.exe` of a double-clicked `start.bat`, or the `pwsh.exe` of a Windows Terminal tab. Window hosts such as Windows Terminal and Explorer are never adopted.
+- Nothing is adopted when there is no such terminal, for example when the MCDR is not in a screen, or has a console window to itself. Use `!!mirror recover` then;
+- Confirmation with `!!mirror confirm` is always asked, also with a PID. The plugin lists every process in the terminal; nothing is adopted if a process not listed has joined the terminal before the confirmation, so run it again;
+- An MCDR already adopted with `!!mirror recover` can be adopted again with `!!mirror recover -a` to take in its terminal;
+- Once adopted, every process in the terminal is in the record, and `kill -f` ends them all and closes the terminal, unrelated programs in other screen windows included. If programs are still running in other windows after the MCDR has exited, the status carries `MCDR process not found`; end them with `kill -f`. The same holds for programs in other windows of a screen session the plugin started itself;
+- When only shells are left in the terminal after the mirror server has exited, the status is `stopped`. Once `stop` or `kill` sees the mirror server stopped, the plugin closes the terminal; if the mirror server was stopped from its own console, the terminal stays until the next `start`, which closes it before starting a new mirror server;
+- Adopting automatically when the plugin loads takes in the MCDR only, never its terminal.
 
 The plugin also looks once when it loads, and adopts or only reports what it finds according to [`auto_recover`](#terminal-configuration-for-starting-the-mirror-server-terminal-through-the-command-line).
 
