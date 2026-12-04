@@ -44,10 +44,13 @@ class Adoption:
     window: Optional[str] = None
     # The whole terminal was adopted with the mirror: its outermost process is the root, and it is closed like a launch.
     owned: bool = False
+    # Start token of the session's pid; None in records of earlier versions, whose session is trusted by pid alone.
+    session_token: Optional[str] = None
 
     def to_json(self) -> dict[str, Any]:
         return {
             "console": self.console, "session_pid": self.session_pid, "session_name": self.session_name, "window": self.window, "owned": self.owned,
+            "session_token": self.session_token,
         }
 
     @classmethod
@@ -64,6 +67,7 @@ class Adoption:
             optional(data["console"], str), optional(data["session_pid"], int), optional(data["session_name"], str), optional(data["window"], str),
             # Records of earlier versions could only adopt the mirror without its terminal.
             bool(data.get("owned", False)),
+            optional(data.get("session_token"), str),
         )
 
 

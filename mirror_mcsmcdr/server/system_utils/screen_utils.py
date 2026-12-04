@@ -5,6 +5,10 @@ import time
 from threading import Lock
 from typing import Optional, Sequence
 
+import psutil
+
+from mirror_mcsmcdr.server.system_utils import process_utils
+
 
 class ScreenError(RuntimeError):
     """A screen command failed, or its result cannot be determined."""
@@ -18,7 +22,8 @@ class Screen:
     """
     A detached GNU screen session whose shell launches the server, addressed by the session pid.
 
-    The pid is set by :meth:`create`, or passed in by a caller that kept it from an earlier launch.
+    The pid is set by :meth:`create`, or passed in by a caller that kept it from an earlier launch. The session is
+    identified by its pid and, if known, the start token of that pid; its name may change while it runs.
     Every method may be called from any thread.
     """
 
@@ -44,12 +49,14 @@ class Screen:
         if shutil.which("screen") is None:
             raise ScreenMissing("screen is not found in PATH")
 
-    def __init__(self, name: str, path: str, pid: Optional[int] = None, window: str = "0") -> None:
+    def __init__(self, name: str, path: str, pid: Optional[int] = None, window: str = "0", token: Optional[str] = None) -> None:
         """
-        :param name: The session name.
+        :param name: The session name to start a session with; an existing session is addressed by its current name.
         :param path: The working directory the session starts in.
         :param pid: The pid of an existing session; None until :meth:`create` starts one.
         :param window: The window commands are typed into; a session the plugin creates has only window 0.
+        :param token: The start token of the session's pid, so that a later session reusing the pid is not taken
+            for it; None to trust the pid alone.
         :raises ScreenError: screen cannot address a session with this name.
         """
         if not name or len(name.encode()) > self._MAX_NAME_BYTES or any(ord(char) < 0x20 or ord(char) == 0x7F for char in name):
@@ -58,6 +65,7 @@ class Screen:
         self.path = path
         self.pid = pid
         self.window = window
+        self.token = token
         self._lock = Lock()
         self._parses_remote_commands: Optional[bool] = None
 
@@ -68,7 +76,7 @@ class Screen:
         :raises ScreenError: The sessions could not be listed.
         """
         with self._lock:
-            return self._session_pid() is not None
+            return self._session_name() is not None
 
     def create(self, command: str) -> None:
         """
@@ -88,7 +96,7 @@ class Screen:
                 raise ScreenError(f"Cannot start screen {self.name}: {self._output(started)}")
             self.pid = self._discover(known)
             try:
-                self._send_to(self.pid, ["-p", "0", "-X", "stuff", text])
+                self._send_to(self.pid, self.name, ["-p", "0", "-X", "stuff", text])
             except ScreenError as error:
                 raise ScreenError(f"Cannot launch in screen {self.name}: {error}{self._discard(self.pid)}") from error
 
@@ -102,10 +110,10 @@ class Screen:
         """
         with self._lock:
             text = self._stuff_text(command)
-            pid = self._session_pid()
-            if pid is None:
+            name = self._session_name()
+            if self.pid is None or name is None:
                 raise ScreenError(f"Screen {self.name} does not exist")
-            self._send_to(pid, ["-p", self.window, "-X", "stuff", text])
+            self._send_to(self.pid, name, ["-p", self.window, "-X", "stuff", text])
 
     def quit(self) -> None:
         """
@@ -116,21 +124,27 @@ class Screen:
         :raises ScreenError: The session is still there and screen did not accept the command.
         """
         with self._lock:
-            pid = self._session_pid()
-            if pid is None:
+            name = self._session_name()
+            if self.pid is None or name is None:
                 return
             try:
-                self._send_to(pid, ["-X", "quit"])
+                self._send_to(self.pid, name, ["-X", "quit"])
             except ScreenError:
                 # The session may have ended by itself in the meantime, which is just as good.
-                if self._session_pid() is not None:
+                if self._session_name() is not None:
                     raise
 
-    def _session_pid(self) -> Optional[int]:
-        """Return the pid of the session if it is alive; None otherwise."""
-        if self.pid is not None and (self.pid, self.name) in self._sessions():
-            return self.pid
-        return None
+    def _session_name(self) -> Optional[str]:
+        """Return the current name of the session if it is alive; None otherwise."""
+        if self.pid is None:
+            return None
+        name = next((name for pid, name in self._sessions() if pid == self.pid), None)
+        if name is None or self.token is None:
+            return name
+        try:
+            return name if process_utils.start_token(psutil.Process(self.pid)) == self.token else None
+        except psutil.Error:
+            return None
 
     def _sessions(self) -> set[tuple[int, str]]:
         """
@@ -176,7 +190,7 @@ class Screen:
             and :attr:`pid` stays set, since the launch may have gone through after all.
         """
         try:
-            self._send_to(pid, ["-X", "quit"])
+            self._send_to(pid, self.name, ["-X", "quit"])
         except ScreenError:
             try:
                 gone = (pid, self.name) not in self._sessions()
@@ -187,9 +201,9 @@ class Screen:
         self.pid = None
         return ""
 
-    def _send_to(self, pid: int, args: Sequence[str]) -> None:
+    def _send_to(self, pid: int, name: str, args: Sequence[str]) -> None:
         # Always address by pid: the name alone is ambiguous when two mirrors share it.
-        sent = self._run(["-S", f"{pid}.{self.name}", *args])
+        sent = self._run(["-S", f"{pid}.{name}", *args])
         if sent.returncode != 0:
             raise ScreenError(f"Screen {self.name} rejected `{' '.join(args[:3])}`: {self._output(sent)}")
 

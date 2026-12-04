@@ -8,6 +8,7 @@ from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, TerminalProxy
 from mirror_mcsmcdr.server.status import Capability
+from mirror_mcsmcdr.server.system_utils import process_utils
 from mirror_mcsmcdr.server.system_utils.screen_utils import Screen, ScreenError
 from mirror_mcsmcdr.server.tracker import Adoption, ProcessRecord, ProcessTracker, TreeView
 
@@ -31,7 +32,7 @@ class LinuxProxy(TerminalProxy):
 
     def _screen(self, record: Optional[ProcessRecord]) -> Screen:
         """
-        The screen of the recorded launch, by its launch name, or the screen window an adopted mirror runs in.
+        The screen of the recorded launch, or the screen window an adopted mirror runs in, by session pid and start token.
 
         :raises ScreenError: There is no record, or it is neither a launch by this backend nor an adopted mirror in a screen.
         """
@@ -39,10 +40,10 @@ class LinuxProxy(TerminalProxy):
             raise ScreenError("No screen was launched by this plugin")
         adoption = record.adoption
         if adoption is None:
-            return Screen(record.terminal_name, record.launch_path, record.root.pid)
+            return Screen(record.terminal_name, record.launch_path, record.root.pid, token=record.root.token)
         if adoption.console != "screen" or adoption.session_name is None:
             raise ScreenError("The adopted mirror runs in no screen")
-        return Screen(adoption.session_name, record.launch_path, adoption.session_pid, adoption.window or "0")
+        return Screen(adoption.session_name, record.launch_path, adoption.session_pid, adoption.window or "0", adoption.session_token)
 
     def _console_exists(self, record: ProcessRecord) -> Optional[bool]:
         if record.backend != self.name or (record.adoption is not None and record.adoption.console != "screen"):
@@ -67,9 +68,17 @@ class LinuxProxy(TerminalProxy):
                 continue
             pid, _, name = session.partition(".")
             try:
-                if pid.isdigit() and Screen(name, self.path, int(pid), window).exists():
-                    return Adoption("screen", int(pid), name, window)
-            except ScreenError:
+                # STY outlives the session in a process that left it, and the pid may now be another session's.
+                screen = next((ancestor for ancestor in lineage if pid.isdigit() and ancestor.pid == int(pid)), None)
+                if screen is None:
+                    break
+                token = process_utils.start_token(screen)
+                # is_running() compares with the creation time sampled with the ancestor, so the token read before it is that process's.
+                if not screen.is_running():
+                    break
+                if Screen(name, self.path, int(pid), window, token).exists():
+                    return Adoption("screen", int(pid), name, window, session_token=token)
+            except (ScreenError, psutil.Error):
                 pass
             break
         return Adoption(None)
