@@ -65,6 +65,8 @@ class SubprocessProxy(TerminalProxy):
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            # The pipes are read and written as UTF-8; without this, the mirror's MCDR uses the locale's encoding.
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             # Own process group, so killpg also reaches the server the shell launched.
             start_new_session=sys.platform != "win32",
         )
