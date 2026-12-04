@@ -111,21 +111,31 @@ class ServerController:
             self._settle(intent)
             intent = None
 
+        evidence = self._observe()
+        if scan and evidence.panel_state is None and evidence.port_listening is not None and not evidence.mirror_alive:
+            terminal = self._terminal()
+            if terminal is not None:
+                untracked, launched = terminal.find_untracked()
+                if launched:
+                    # A recorded shell started the mirror again after the observation above.
+                    evidence = self._observe()
+                    tracked = {process.pid for process in terminal.tracker.live_processes()[0]}
+                    # One that left the shell before the observation could take it in runs outside the record.
+                    untracked += [process for process in launched if process.pid not in tracked and process_utils.is_alive(process)]
+                evidence = replace(evidence, untracked=tuple(process_utils.describe(process, Origin.UNTRACKED) for process in untracked))
+        snapshot = StatusResolver.resolve(evidence, intent.action if intent is not None else None)
+        if intent is not None and snapshot.state is not self._PENDING_STATES[intent.action]:
+            self._settle(intent)
+        return snapshot
+
+    def _observe(self) -> Evidence:
         evidence = Evidence()
         for backend in self.backends:
             evidence = evidence.merge(backend.observe())
             # The panel decides alone; later backends need not be reachable.
             if evidence.panel_state is not None:
                 break
-        if scan and evidence.panel_state is None and evidence.port_listening is not None and not evidence.members_alive:
-            terminal = self._terminal()
-            if terminal is not None:
-                untracked = tuple(process_utils.describe(process, Origin.UNTRACKED) for process in terminal.find_untracked())
-                evidence = replace(evidence, untracked=untracked)
-        snapshot = StatusResolver.resolve(evidence, intent.action if intent is not None else None)
-        if intent is not None and snapshot.state is not self._PENDING_STATES[intent.action]:
-            self._settle(intent)
-        return snapshot
+        return evidence
 
     def check(self, action: Action, retry: bool = False) -> ActionResult:
         """Return what :meth:`execute` would decide now, without carrying the action out; the status may change before it runs."""
@@ -212,7 +222,7 @@ class ServerController:
                 tracked = terminal.adopted_root() if full else None
                 if tracked is None:
                     return RecoverResult(RecoverOutcome.TRACKED)
-            processes = [tracked] if tracked is not None else terminal.find_untracked()
+            processes = [tracked] if tracked is not None else terminal.find_untracked()[0]
             found = tuple(process_utils.describe(process, Origin.UNTRACKED if tracked is None else Origin.ADOPTED) for process in processes)
             if not processes:
                 return RecoverResult(RecoverOutcome.NONE_FOUND)

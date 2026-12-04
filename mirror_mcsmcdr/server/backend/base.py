@@ -256,19 +256,33 @@ class TerminalProxy(ServerBackend, ABC):
         :return: Whether the console accepted the line.
         """
 
-    def find_untracked(self) -> list[psutil.Process]:
+    def find_untracked(self) -> tuple[list[psutil.Process], list[psutil.Process]]:
         """
         Find mirror processes on this machine that are not in the record, such as one started by hand.
 
         These are the mirror's MCDR processes, or its Java processes when the mirror does not run MCDR.
         This scans every process on the machine, so use it for a one-off decision, not for polling.
+
+        :return: The processes outside the recorded trees, and those that a recorded process has started but the
+            record has not taken in yet; a new observation takes these in.
         """
         tracked, _ = self.tracker.live_processes()
+        tracked_pids = {process.pid for process in tracked}
         # Exclude this MCDR and its launcher (e.g. mcdreforged.exe), which a launch path at this MCDR's folder would match.
-        exclude = {process.pid for process in tracked} | process_utils.own_lineage()
+        exclude = tracked_pids | process_utils.own_lineage()
         if self.is_mcdr:
-            return process_utils.find_mcdr_in(self.path, exclude)
-        return process_utils.find_java_in(self.path, exclude, self.java_name)
+            found = process_utils.find_mcdr_in(self.path, exclude)
+        else:
+            found = process_utils.find_java_in(self.path, exclude, self.java_name)
+        launched = [process for process in found if self._descends_from(process, tracked_pids)]
+        return [process for process in found if process not in launched], launched
+
+    @staticmethod
+    def _descends_from(process: psutil.Process, pids: set[int]) -> bool:
+        try:
+            return any(parent.pid in pids for parent in process.parents())
+        except psutil.Error:
+            return False
 
     def holds_port(self, tree: Collection[psutil.Process]) -> bool:
         """

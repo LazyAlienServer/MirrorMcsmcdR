@@ -101,7 +101,12 @@ class Evidence:
 
     @property
     def members_alive(self) -> bool:
-        return any((self.mcdr_alive, self.server_alive, self.others_alive, self.wrapper_alive))
+        return self.mirror_alive or bool(self.wrapper_alive)
+
+    @property
+    def mirror_alive(self) -> bool:
+        """Whether a recorded process other than a wrapper, such as the shell around the launch command, is alive."""
+        return any((self.mcdr_alive, self.server_alive, self.others_alive))
 
 
 @dataclass(frozen=True)

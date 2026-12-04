@@ -27,8 +27,9 @@ class StatusResolver:
 
         if evidence.port_listening is None:
             state = ServerState.UNKNOWN
-        elif evidence.untracked and not evidence.members_alive:
-            # The mirror runs outside the plugin's control, whether or not the port is open yet.
+        elif evidence.untracked and not evidence.mirror_alive:
+            # The mirror runs outside the plugin's control, whether or not the port is open yet; a wrapper left in the
+            # record, such as the shell of a terminal adopted whole, does not run it.
             state, detail = ServerState.UNKNOWN, Detail.UNTRACKED
         elif evidence.foreign_listeners:
             state, detail = ServerState.UNKNOWN, Detail.FOREIGN_LISTENER
