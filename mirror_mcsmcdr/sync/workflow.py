@@ -12,7 +12,7 @@ from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.sync.backup import BackupError, BackupFailed, BackupUnavailable, MirrorBackup
-from mirror_mcsmcdr.sync.synchronizer import MissingPath, SourceVanished, SyncPlan, TargetAppeared
+from mirror_mcsmcdr.sync.synchronizer import MissingPath, PathsClash, SourceVanished, SyncPlan, TargetAppeared
 from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, status_key
 from mirror_mcsmcdr.server import Action, ServerState, StatusSnapshot, WaitEnd
 
@@ -207,11 +207,7 @@ class SyncWorkflow:
             raise _SyncRefused(message.to_plain_text())
         clashing = runtime.world_sync.clashing(plan.source, plan.targets, plan.selection.extras)
         if clashing:
-            message = self._tr("command.sync.fail.clash", count=len(clashing))
-            self._server.broadcast(message)
-            for source_entry, target_entry in clashing:
-                self._server.logger.warning(self._tr("command.sync.fail.clash_path", title=False, source=source_entry, target=target_entry))
-            raise _SyncRefused(message.to_plain_text())
+            raise self._refuse_clash(clashing)
         if plan.empty:
             # An empty sync would look like one that found nothing changed.
             message = self._tr("command.sync.fail.nothing")
@@ -222,6 +218,14 @@ class SyncWorkflow:
             self._server.broadcast(self._tr("command.sync.skipped", count=len(plan.skipped)))
             self._log_missing(plan.skipped)
         return plan
+
+    def _refuse_clash(self, clashing: list[tuple[str, str]]) -> "_SyncRefused":
+        """Report the extra paths that are a file on one side and a directory on the other, and return what to raise."""
+        message = self._tr("command.sync.fail.clash", count=len(clashing))
+        self._server.broadcast(message)
+        for source_entry, target_entry in clashing:
+            self._server.logger.warning(self._tr("command.sync.fail.clash_path", title=False, source=source_entry, target=target_entry))
+        return _SyncRefused(message.to_plain_text())
 
     def _log_missing(self, missing: tuple[MissingPath, ...]) -> None:
         # They name paths, so console only.
@@ -312,7 +316,8 @@ class SyncWorkflow:
         """
         Save the source world and copy it to the mirror.
 
-        :raises _SyncRefused: The mirror started meanwhile, a source path vanished, or a target to create appeared.
+        :raises _SyncRefused: The mirror started meanwhile, or the plan no longer holds: a source path vanished, an
+            extra path changed its type, or a target to create appeared.
         """
         self._server.broadcast(self._tr("command.sync.success"))
         started = time.time()
@@ -336,6 +341,8 @@ class SyncWorkflow:
             self._server.broadcast(message)
             self._server.logger.warning(self._tr("command.sync.fail.target_appeared_path", title=False, path=e.path))
             raise _SyncRefused(message.to_plain_text()) from e
+        except PathsClash as e:
+            raise self._refuse_clash(e.pairs) from e
         duration = format_duration(time.time() - started)
 
         if changed_files_count != 0:

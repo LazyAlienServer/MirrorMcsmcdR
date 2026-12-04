@@ -57,6 +57,14 @@ class TargetAppeared(Exception):
         self.path = path
 
 
+class PathsClash(Exception):
+    """An extra path became a file on one side and a directory on the other after the plan was made."""
+
+    def __init__(self, pairs: list[tuple[str, str]]) -> None:
+        super().__init__(pairs)
+        self.pairs = pairs
+
+
 class ClassicWorldSynchronizer:
     """Copies the selected world and extra paths from a source directory into target directories."""
 
@@ -190,15 +198,31 @@ class ClassicWorldSynchronizer:
 
         :raises SourceVanished: A selected source path is gone; copying would empty it in the target.
         :raises TargetAppeared: A target to create exists already; nothing backed it up.
+        :raises PathsClash: See :meth:`clashing`.
         """
         worlds = set(plan.selection.worlds)
         for path in plan.selection.paths:
             self._check_source(plan, path, worlds)
-        for target_path in plan.created:
-            try:
-                os.mkdir(target_path)
-            except FileExistsError as e:
-                raise TargetAppeared(target_path) from e
+        created = []
+        try:
+            for target_path in plan.created:
+                try:
+                    os.mkdir(target_path)
+                except FileExistsError as e:
+                    raise TargetAppeared(target_path) from e
+                created.append(target_path)
+            clashing = self.clashing(plan.source, plan.targets, plan.selection.extras)
+            if clashing:
+                raise PathsClash(clashing)
+        except (TargetAppeared, PathsClash):
+            # Left behind, an empty target would be refused next time as a target without the worlds.
+            for target_path in created:
+                try:
+                    os.rmdir(target_path)
+                except OSError:
+                    # Something was put into it meanwhile.
+                    pass
+            raise
 
     @staticmethod
     def _check_source(plan: SyncPlan, path: str, worlds: set[str]) -> None:
@@ -211,8 +235,7 @@ class ClassicWorldSynchronizer:
         Revalidate the plan, then copy it into every target.
 
         :return: How many files were copied.
-        :raises SourceVanished: A selected source path is gone when it is to be copied.
-        :raises TargetAppeared: See :meth:`revalidate`.
+        :raises SourceVanished, PathsClash, TargetAppeared: See :meth:`revalidate`.
         """
         self.revalidate(plan)
         changed_files_count = 0
