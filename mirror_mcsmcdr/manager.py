@@ -636,7 +636,8 @@ class MirrorManager:
                 cancelled=superseded,
                 tolerate=tolerate,
             )
-            if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED:
+            # A newer action owns the terminal now (a start closes it itself); a retired runtime must not touch it.
+            if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED and not superseded():
                 # A terminal adopted whole stays open after the mirror ends.
                 try:
                     close_errors = runtime.controller.close_terminal()
