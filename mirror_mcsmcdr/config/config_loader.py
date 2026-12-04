@@ -167,11 +167,11 @@ class MultiConfigLoader:
         template_name = f'{self.DEFAULT_CONFIG_DIR}/{lang}.yml'
         try:
             with self.server.open_bundled_file(template_name) as file:
-                return yaml.load(file.read().decode('utf8'))
+                return yaml.load(_lf(file.read()))
         except (FileNotFoundError, OSError):
             fallback_name = f'{self.DEFAULT_CONFIG_DIR}/{self.DEFAULT_LANGUAGE}.yml'
             with self.server.open_bundled_file(fallback_name) as file:
-                return yaml.load(file.read().decode('utf8'))
+                return yaml.load(_lf(file.read()))
 
     def _load_user_config(self) -> tuple[dict[str, dict], Optional[Path]]:
         """
@@ -250,3 +250,8 @@ class MultiConfigLoader:
                     sequence.ca.items[len(sequence) - 1] = trailing
             else:
                 target[key] = value
+
+
+def _lf(content: bytes) -> str:
+    # A plugin packed from a CRLF checkout bundles CRLF templates; their comments would keep the CR when written back.
+    return content.decode('utf8').replace('\r\n', '\n')
