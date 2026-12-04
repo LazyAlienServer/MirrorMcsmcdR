@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 from threading import Lock
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Collection, Optional
 
 import psutil
 
@@ -230,9 +230,17 @@ class ProcessTracker:
                 if console is not None:
                     console_found = console(record)
                 known = {member.pid for member in record.members}
-                revalidated = [self._after_exec(live) if live.member.pid == record.root.pid else live for live in self._revalidate(record.members)]
+                live_members = self._revalidate(record.members)
+                # A shell that exec'd into MCDR while it was being classified may have been taken for OTHER.
+                recheck = not any(live.member.role is Role.MCDR for live in live_members)
+                # Before the descendants are classified: a shell's children are classified from its role.
+                revalidated = [self._after_exec(live, recheck) for live in live_members]
+                promoted = {
+                    after.member.pid for before, after in zip(live_members, revalidated)
+                    if before.member.role is not Role.MCDR and after.member.role is Role.MCDR
+                }
                 members = self._take_in_descendants(revalidated, record.root.pid)
-                members = self._tell_server_apart(members, {live.member.pid for live in members} - known, listeners)
+                members = self._tell_server_apart(members, {live.member.pid for live in members} - known, listeners, promoted)
                 members = [
                     LiveMember(replace(live.member, listened=True), live.process) if live.member.pid in listeners and not live.member.listened else live
                     for live in members
@@ -298,12 +306,17 @@ class ProcessTracker:
         return members
 
     @staticmethod
-    def _tell_server_apart(members: list[LiveMember], new: set[int], listeners: frozenset[Optional[int]]) -> list[LiveMember]:
+    def _tell_server_apart(
+        members: list[LiveMember], new: set[int], listeners: frozenset[Optional[int]], promoted: Collection[int] = (),
+    ) -> list[LiveMember]:
         """
         Mark which process launched by an MCDR is the server, and the others as OTHER.
 
         The one the port listener descends from is certainly the server. Failing that, the one already known as the server;
         failing that, a new one that the MCDR config describes as the server.
+
+        :param promoted: MCDRs recognized only now; their processes were recorded before, as OTHER. They are judged
+            as new ones, and become CHILD, as if taken in under that MCDR, if the server is not found.
         """
         by_pid = {live.member.pid: live for live in members}
         mcdr = {pid for pid, live in by_pid.items() if live.member.role is Role.MCDR}
@@ -323,36 +336,49 @@ class ProcessTracker:
             elif parent in branch:
                 branch[live.member.pid] = branch[parent]
         heads = set(branch.values())
+        regrouped = {head for head in heads if parents[head] in promoted}
         server = next((branch[pid] for pid in listeners if pid in branch), None)
         if server is None:
             server = next((pid for pid in heads if by_pid[pid].member.role is Role.SERVER), None)
         if server is None:
             server = next((
-                pid for pid in heads & new if process_utils.is_server_of(by_pid[pid].process, by_pid[parents[pid]].process)
+                pid for pid in heads & (new | regrouped) if process_utils.is_server_of(by_pid[pid].process, by_pid[parents[pid]].process)
             ), None)
-        if server is None:
+        if server is None and not regrouped:
             return members
         told_apart = []
         for live in members:
             head = branch.get(live.member.pid)
-            role = live.member.role if head is None else Role.SERVER if head == server else Role.OTHER
+            if head is None:
+                role = live.member.role
+            elif server is None:
+                role = Role.CHILD if head in regrouped else live.member.role
+            else:
+                role = Role.SERVER if head == server else Role.OTHER
             told_apart.append(live if role is live.member.role else LiveMember(replace(live.member, role=role), live.process))
         return told_apart
 
     @classmethod
-    def _after_exec(cls, root: LiveMember) -> LiveMember:
+    def _after_exec(cls, live: LiveMember, recheck_other: bool) -> LiveMember:
         """
-        Update the role of a root shell that replaced itself with the command it runs, keeping its pid and start time.
+        Update the role of a shell that replaced itself with the command it runs, keeping its pid and start time.
 
-        ``bash -c`` does this with its last command, often only after the root was registered.
+        ``bash -c`` does this with its last command, often only after the shell was recorded. The console host of an
+        MCDR is a wrapper but no shell, so it keeps its role.
+
+        :param recheck_other: Also look again whether an OTHER member is MCDR. During exec, the name and the
+            arguments of the process change one after the other, so a shell read in between is neither.
         """
-        if root.member.role is not Role.WRAPPER:
-            return root
         try:
-            role = cls._role_of_root(root.process)
+            if live.member.role is Role.OTHER:
+                role = Role.MCDR if recheck_other and process_utils.is_mcdr(live.process) else Role.OTHER
+            elif live.member.role is Role.WRAPPER and not process_utils.is_console_host(live.process):
+                role = cls._role_of_root(live.process)
+            else:
+                return live
         except psutil.Error:
-            return root
-        return root if role is Role.WRAPPER else LiveMember(replace(root.member, role=role), root.process)
+            return live
+        return live if role is live.member.role else LiveMember(replace(live.member, role=role), live.process)
 
     @staticmethod
     def _role_of_root(process: psutil.Process) -> Role:
