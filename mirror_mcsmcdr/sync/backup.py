@@ -15,9 +15,11 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 import pathspec
+from pathspec.patterns import GitWildMatchPattern
 import psutil
 
 from mirror_mcsmcdr.mcdr_config import CONFIG_FILE, MCDRConfigError, read_mcdr_config
+from mirror_mcsmcdr.sync.synchronizer import target_spelling
 
 PRIME_BACKUP_ID = "prime_backup"
 # The first version whose command line tool can make a backup.
@@ -129,17 +131,19 @@ class MirrorBackup:
     Nothing is cached: every call reads the mirror's files again.
     """
 
-    def __init__(self, mcdr_path: Optional[str], sync_patterns: list[str], timeout: float) -> None:
+    def __init__(self, mcdr_path: Optional[str], ignore_patterns: Sequence[str], retain_patterns: Sequence[str], timeout: float) -> None:
         """
         :param mcdr_path: The mirror's MCDR directory; None for a plain server, which has none.
-        :param sync_patterns: The sync's ignore and retain patterns; the sync does not copy what they match.
+        :param ignore_patterns: The sync's ``ignore_patterns``; with ``retain_patterns``, the sync does not copy what they match.
+        :param retain_patterns: The sync's ``retain_patterns``.
         :param timeout: Seconds a backup may take.
         :raises ValueError: ``timeout`` is not positive.
         """
         if timeout <= 0:
             raise ValueError("sync.backup.timeout must be positive")
         self.mcdr_path = mcdr_path
-        self.sync_patterns = sync_patterns
+        self.sync_patterns = [*ignore_patterns, *retain_patterns]
+        self._sync_specs = (pathspec.GitIgnoreSpec.from_lines(ignore_patterns), pathspec.GitIgnoreSpec.from_lines(retain_patterns))
         self.timeout = timeout
 
     def resolve(self, targets: Sequence[str], paths: Sequence[str]) -> ResolvedBackup:
@@ -334,16 +338,16 @@ class MirrorBackup:
             found.append(BackupWarning("worlds_not_targeted", {"worlds": ", ".join(untargeted), "targets": ", ".join(patterns)}))
 
         # Compared as strings: only an identical pattern is known to leave out the same files.
-        ignored = [
-            pattern
-            for pattern in (*self._patterns(resolved, "ignore_patterns", _DEFAULT_IGNORE_PATTERNS), *self._patterns(resolved, "ignored_files", []))
-            if pattern not in self.sync_patterns
-        ]
+        pb_ignore = self._patterns(resolved, "ignore_patterns", _DEFAULT_IGNORE_PATTERNS)
+        pb_ignored_files = self._patterns(resolved, "ignored_files", [])
+        pb_retained = self._patterns(resolved, "retain_patterns", [])
+        ignored = [pattern for pattern in [*pb_ignore, *pb_ignored_files] if pattern not in self.sync_patterns]
         if ignored:
             found.append(BackupWarning("ignored", {"patterns": ", ".join(ignored)}))
-        retained = [pattern for pattern in self._patterns(resolved, "retain_patterns", []) if pattern not in self.sync_patterns]
+        retained = [pattern for pattern in pb_retained if pattern not in self.sync_patterns]
         if retained:
             found.append(BackupWarning("retained", {"patterns": ", ".join(retained)}))
+        found += self._unbacked(resolved, backed_up, pb_ignore + pb_retained, pb_ignored_files)
         if resolved.backup_config.get("reuse_stat_unchanged_file", False):
             found.append(BackupWarning("reuse_stat_unchanged_file"))
         if resolved.backup_config.get("creation_skip_missing_file", False):
@@ -380,6 +384,71 @@ class MirrorBackup:
             entries = {}
         names = dict.fromkeys(path.split("/")[0] for path in resolved.paths)
         return [name for name in names if not spec.match_file(entries.get(os.path.normcase(name), name))]
+
+    def _unbacked(self, resolved: ResolvedBackup, targets: Sequence[str], pb_patterns: list[str], pb_ignored_files: list[str]) -> list[BackupWarning]:
+        """
+        Warn about existing target entries that a negation (``!``) in the sync's patterns brings back into the sync,
+        while PrimeBackup still leaves them out.
+
+        The string comparison misses these: a sync pattern equal to PrimeBackup's hides the warning, and a negation
+        next to it makes the sync overwrite or delete part of what PrimeBackup does not back up.
+
+        The walk follows the sync: from each synced path as the target spells it, down to where the sync's patterns
+        stop it. PrimeBackup leaves an entry out if its patterns, or its legacy ``ignored_files`` by name, match the
+        entry or a directory above it.
+
+        :param targets: The targets PrimeBackup backs up.
+        """
+        # Compiled as in the sync's own specs, so escapes such as "!\#name" and trailing "\ " keep their meaning.
+        negations = [(line, compiled) for line, compiled in zip(self.sync_patterns, map(GitWildMatchPattern, self.sync_patterns)) if compiled.include is False]
+        if not negations:
+            return []
+        try:
+            pb_spec = pathspec.GitIgnoreSpec.from_lines(pb_patterns)
+        except ValueError as e:
+            raise BackupUnavailable("pb_config_invalid", path=resolved.config_path, option="backup.ignore_patterns", error=str(e)) from e
+
+        def pb_excluded(path: str) -> bool:
+            parts = path.split("/")
+            return any(
+                pb_spec.match_file("/".join(parts[:depth])) or _ignored_by_name(parts[depth - 1], pb_ignored_files)
+                for depth in range(1, len(parts) + 1)
+            )
+
+        # Only the part of the tree the negations can reach is walked: below the leading literal directories of an
+        # anchored negation; everything if one may match at any depth.
+        reaches = [_literal_root(line) for line, _ in negations]
+        roots = None if None in reaches else [reach for reach in reaches if reach is not None]
+
+        def reachable(path: str) -> bool:
+            return roots is None or any(root == path or root.startswith(path + "/") or path.startswith(root + "/") for root in roots)
+
+        unbacked: dict[str, list[str]] = {}
+        for target in targets:
+            pending = []
+            for synced in resolved.paths:
+                try:
+                    spelled = target_spelling(target, synced)
+                    if reachable(spelled):
+                        pending.append(spelled)
+                except OSError:
+                    # The sync stops at the same directory.
+                    pass
+            while pending:
+                path = pending.pop()
+                full_path = os.path.join(target, *path.split("/"))
+                if not os.path.lexists(full_path) or _excluded(self._sync_specs, path):
+                    continue
+                negation = next((line for line, compiled in negations if compiled.match_file(path) is not None), None)
+                if negation is not None and pb_excluded(path):
+                    unbacked.setdefault(negation, []).append(full_path)
+                elif os.path.isdir(full_path) and not os.path.islink(full_path):
+                    try:
+                        pending += [child for child in (f"{path}/{name}" for name in os.listdir(full_path)) if reachable(child)]
+                    except OSError:
+                        # The sync cannot list it either, and stops there.
+                        pass
+        return [BackupWarning("unbacked", {"pattern": pattern, "count": len(paths), "paths": ", ".join(paths)}) for pattern, paths in unbacked.items()]
 
     def has_existing_path(self, resolved: ResolvedBackup) -> bool:
         """Whether a target already holds one of the paths; if none does, the sync overwrites nothing."""
@@ -419,6 +488,36 @@ def _parse_make_output(code: int, output: str) -> int:
     if len(ids) > 1:
         raise BackupFailed("backup_id_mismatch", output=output, ids=", ".join(sorted(ids)))
     return int(ids.pop())
+
+
+def _literal_root(negation: str) -> Optional[str]:
+    """
+    The leading literal directories of an anchored negation, joined with "/"; None if it may match at any depth or
+    starts with a wildcard.
+    """
+    # Trailing whitespace is dropped, as pathspec does; an escaped one leaves a "\" and ends the literal part.
+    body = negation[1:].rstrip().rstrip("/")
+    if "/" not in body:
+        return None
+    leading = []
+    for part in body.lstrip("/").split("/"):
+        if not part or any(char in part for char in "*?[\\"):
+            break
+        leading.append(part)
+    return "/".join(leading) or None
+
+
+def _excluded(specs: Sequence[pathspec.GitIgnoreSpec], path: str) -> bool:
+    """Whether one of ``specs`` matches ``path`` itself."""
+    return any(spec.match_file(path) for spec in specs)
+
+
+def _ignored_by_name(name: str, ignored_files: list[str]) -> bool:
+    """Whether PrimeBackup's legacy ``backup.ignored_files`` leaves out an entry named ``name``: by exact name, ``*suffix`` or ``prefix*``."""
+    return any(
+        name == item or (item.startswith("*") and name.endswith(item[1:])) or (item.endswith("*") and name.startswith(item[:-1]))
+        for item in ignored_files
+    )
 
 
 def _run(command: list[str], cwd: str, timeout: float) -> tuple[int, str]:

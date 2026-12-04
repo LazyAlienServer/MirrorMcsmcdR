@@ -191,7 +191,7 @@ class ClassicWorldSynchronizer:
                 source_path = _join(plan.source, path)
                 if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
                     raise SourceVanished(source_path)
-                target_rel = _target_path(target_path, path)
+                target_rel = target_spelling(target_path, path)
                 parent = target_rel.rpartition("/")[0]
                 target_dir = _join(target_path, parent) if parent else target_path
                 # Retained and ignored paths need no parent; a world's parent is the target itself.
@@ -262,7 +262,7 @@ def _join(root: str, path: str) -> str:
     return os.path.join(root, *path.split("/"))
 
 
-def _target_path(root: str, path: str) -> str:
+def target_spelling(root: str, path: str) -> str:
     """``path`` with each component spelled as ``root`` names it, which differs only in letter case; see :func:`_target_names`."""
     actual = []
     directory = root

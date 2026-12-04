@@ -114,7 +114,7 @@ class MirrorRuntime:
             return None
         # A plain server has no MCDR, hence no PrimeBackup.
         mcdr_path = config.root_path if config.is_mcdr else None
-        return MirrorBackup(mcdr_path, [*config.sync.ignore_patterns, *config.sync.retain_patterns], backup.timeout)
+        return MirrorBackup(mcdr_path, config.sync.ignore_patterns, config.sync.retain_patterns, backup.timeout)
 
     @property
     def subprocess_terminal(self) -> Optional[SubprocessProxy]:

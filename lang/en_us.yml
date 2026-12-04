@@ -322,6 +322,7 @@ mirror_mcsmcdr:
           reuse_stat_unchanged_file: "Pre-sync backup of §b{server_name}§f: §eits §3PrimeBackup§e has §7'reuse_stat_unchanged_file'§e on; files with unchanged size and time are not read and may be stored with older content"
           creation_skip_missing_file: "Pre-sync backup of §b{server_name}§f: §eits §3PrimeBackup§e has §7'creation_skip_missing_file'§e on; files that disappear during the backup are skipped silently"
           storage_in_world: "Pre-sync backup of §b{server_name}§f: §ethe §3PrimeBackup§e storage §7{storage} §eis inside the synchronized path §7{world}§e, the sync would delete the backup"
+          unbacked: "Pre-sync backup of §b{server_name}§f: §ethe sync pattern §7'{pattern}'§e brings §b{count}§e existing file(s) back into the sync, but its §3PrimeBackup§e does not back them up; once overwritten they cannot be restored from the backup: §7{paths}"
     
     history:
       record:

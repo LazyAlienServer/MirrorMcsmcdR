@@ -323,6 +323,7 @@ mirror_mcsmcdr:
           reuse_stat_unchanged_file: "§b{server_name} §f的同步前备份：§e其 §3PrimeBackup §e开启了 §7'reuse_stat_unchanged_file'§e，大小和修改时间未变的文件不会被读取，备份中可能是旧内容"
           creation_skip_missing_file: "§b{server_name} §f的同步前备份：§e其 §3PrimeBackup §e开启了 §7'creation_skip_missing_file'§e，备份过程中消失的文件会被直接跳过"
           storage_in_world: "§b{server_name} §f的同步前备份：§3PrimeBackup §e的存储目录 §7{storage} §e位于被同步的路径 §7{world} §e中，同步会删除备份"
+          unbacked: "§b{server_name} §f的同步前备份：§e同步规则 §7'{pattern}'§e 让 §b{count} §e个已有文件重新参与同步，但其 §3PrimeBackup §e不备份它们，被覆盖后无法从备份恢复：§7{paths}"
     
     history:
       record:
