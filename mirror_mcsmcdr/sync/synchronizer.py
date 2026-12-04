@@ -8,6 +8,7 @@ from typing import Callable, Sequence
 import xxhash
 
 from mirror_mcsmcdr.config.synchronize_config import MissingConfig
+from mirror_mcsmcdr.sync.history import SyncStats
 from mirror_mcsmcdr.sync.selection import PathPatterns, Selection, Selector
 
 
@@ -230,17 +231,17 @@ class ClassicWorldSynchronizer:
         if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
             raise SourceVanished(source_path)
 
-    def sync(self, plan: SyncPlan, on_kept: Callable[[str], None]) -> int:
+    def sync(self, plan: SyncPlan, on_kept: Callable[[str], None]) -> SyncStats:
         """
         Revalidate the plan, then copy it into every target.
 
         :param on_kept: Called with each target directory that a source file does not replace, because it holds
             retained content.
-        :return: How many files were copied.
+        :return: What was copied; the skipped paths of the plan are left to the caller.
         :raises SourceVanished, PathsClash, TargetAppeared: See :meth:`revalidate`.
         """
         self.revalidate(plan)
-        changed_files_count = 0
+        copied = 0
         worlds = set(plan.selection.worlds)
         for target_path in plan.targets:
             copies: list[tuple[str, str]] = []
@@ -258,9 +259,9 @@ class ClassicWorldSynchronizer:
                 changed = executor.map(
                     self._copy_if_changed, [_join(plan.source, path) for path, _ in copies], [_join(target_path, path) for _, path in copies],
                 )
-                changed_files_count += sum(changed)
+                copied += sum(changed)
 
-        return changed_files_count
+        return SyncStats(copied=copied)
 
     def _left_alone(self, path: str, target_path: str) -> bool:
         """Whether the patterns retain or ignore the entry, by its source path or by its name in the target."""

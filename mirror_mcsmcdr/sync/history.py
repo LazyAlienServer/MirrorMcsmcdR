@@ -1,6 +1,6 @@
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
 from pathlib import Path
 from threading import Lock
@@ -14,6 +14,25 @@ class SyncStatus(str, Enum):
 
 
 @dataclass(frozen=True)
+class SyncStats:
+    """What a sync that ran to the end did."""
+
+    copied: int = 0
+    # Only a count: the skipped paths go to the console only.
+    skipped: int = 0
+
+    @property
+    def changed(self) -> bool:
+        """Whether the sync changed any target."""
+        return self.copied != 0
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "SyncStats":
+        """Parse what :func:`dataclasses.asdict` made; a missing count is 0."""
+        return cls(**{f.name: data.get(f.name, 0) for f in fields(cls)})
+
+
+@dataclass(frozen=True)
 class SyncRecord:
     """One sync in the history; :meth:`to_dict` and :meth:`from_dict` convert it to and from its JSON entry."""
 
@@ -21,9 +40,8 @@ class SyncRecord:
     operator: str
     status: SyncStatus
     duration: Optional[str] = None
-    changed_files_count: int = 0
-    # Only a count: the skipped paths go to the console only.
-    skipped_count: int = 0
+    # Empty for a failed sync.
+    stats: SyncStats = field(default_factory=SyncStats)
     exception: Optional[str] = None
     backup_id: Optional[int] = None
 
@@ -32,11 +50,7 @@ class SyncRecord:
         if self.status == SyncStatus.FAILED:
             detail = {"exception": self.exception}
         else:
-            detail = {
-                "duration": self.duration,
-                "changed_files_count": self.changed_files_count,
-                "skipped_count": self.skipped_count,
-            }
+            detail = {"duration": self.duration, "stats": asdict(self.stats)}
         data: dict[str, Any] = {
             "time": self.time,
             "operator": self.operator,
@@ -56,6 +70,12 @@ class SyncRecord:
         :raises ValueError: The status is unknown or ``backup_id`` is not an integer.
         """
         detail = data.get("detail", {})
+        if "stats" in detail:
+            stats = SyncStats.from_dict(detail["stats"])
+        else:
+            # Records of older versions hold the counts in the detail, or only the skipped paths.
+            skipped = detail["skipped_count"] if "skipped_count" in detail else len(detail.get("paths_notfound", []))
+            stats = SyncStats(copied=detail.get("changed_files_count", 0), skipped=skipped)
         backup_id = data.get("backup_id")
         if backup_id is not None and type(backup_id) is not int:
             raise ValueError("backup_id must be an integer")
@@ -64,9 +84,7 @@ class SyncRecord:
             operator=data["operator"],
             status=SyncStatus(data["status"]),
             duration=detail.get("duration"),
-            changed_files_count=detail.get("changed_files_count", 0),
-            # Records of older versions hold the skipped paths instead.
-            skipped_count=detail["skipped_count"] if "skipped_count" in detail else len(detail.get("paths_notfound", [])),
+            stats=stats,
             exception=detail.get("exception"),
             backup_id=backup_id,
         )

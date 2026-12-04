@@ -2,6 +2,7 @@ import datetime
 import os
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from threading import Event, Lock
 from typing import Callable, Iterator, Optional, Pattern
 
@@ -338,7 +339,7 @@ class SyncWorkflow:
             except BackupUnavailable as e:
                 raise self._refuse("stale", e) from e
         try:
-            changed_files_count = runtime.world_sync.sync(
+            stats = runtime.world_sync.sync(
                 plan, lambda path: self._server.logger.warning(self._tr("command.sync.retained_kept", title=False, path=path)),
             )
         except SourceVanished as e:
@@ -354,18 +355,18 @@ class SyncWorkflow:
         except PathsClash as e:
             raise self._refuse_clash(e.pairs) from e
         duration = format_duration(time.time() - started)
+        stats = replace(stats, skipped=len(plan.skipped))
 
-        if changed_files_count != 0:
-            self._server.broadcast(self._tr("command.sync.completed", time=duration, changed_files_count=changed_files_count))
+        if stats.changed:
+            self._server.broadcast(self._tr("command.sync.completed", time=duration, changed_files_count=stats.copied))
         else:
             self._server.broadcast(self._tr("command.sync.identical"))
         return SyncRecord(
             started_at,
             operator,
-            SyncStatus.SUCCESS if changed_files_count != 0 else SyncStatus.IDENTICAL,
+            SyncStatus.SUCCESS if stats.changed else SyncStatus.IDENTICAL,
             duration=duration,
-            changed_files_count=changed_files_count,
-            skipped_count=len(plan.skipped),
+            stats=stats,
             backup_id=backup_id,
         )
 

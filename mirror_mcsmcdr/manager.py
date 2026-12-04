@@ -920,7 +920,7 @@ class MirrorManager:
                 time=record.time,
                 operator=record.operator,
                 duration=record.duration,
-                change_file_count=record.changed_files_count,
+                change_file_count=record.stats.copied,
             )
         if record.status == SyncStatus.IDENTICAL:
             return self.rtr(
