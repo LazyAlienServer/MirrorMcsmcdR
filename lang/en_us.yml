@@ -275,6 +275,7 @@ mirror_mcsmcdr:
         unloaded: "The plugin was unloaded; §b{server_name}§f is not started again after the sync"
       success: §b{server_name}§a is syncing...
       world_file: "Matched by 'sync.world' but a file, not a world directory; not synced, add it to 'sync.extra_patterns' to sync it: {path}"
+      retained_kept: "Target directory holds content kept by 'sync.retain_patterns', not replaced by the source file of the same name: {path}"
       skipped: "§eSkipped §b{count}§e missing path(s) or pattern(s) of the sync config, as §7'sync.missing'§e says. See the console for details"
       missing:
         source_world: "World pattern selects no directory in {source}: {pattern}"

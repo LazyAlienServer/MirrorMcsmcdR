@@ -276,6 +276,7 @@ mirror_mcsmcdr:
         unloaded: "插件已卸载，同步后不再自动启动 §b{server_name}"
       success: §b{server_name} §a正在进行同步...
       world_file: "'sync.world' 匹配到的是文件而不是世界目录，不会被同步；要同步它，请加入 'sync.extra_patterns'：{path}"
+      retained_kept: "目标目录中有被 'sync.retain_patterns' 保留的内容，未被源服务器的同名文件替换：{path}"
       skipped: "§e按 §7'sync.missing'§e 的设置，跳过了同步设置中 §b{count} §e个不存在的路径或规则。详情见控制台"
       missing:
         source_world: "世界规则在 {source} 中没有选中任何目录：{pattern}"

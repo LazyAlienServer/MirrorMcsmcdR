@@ -330,7 +330,9 @@ class SyncWorkflow:
             except BackupUnavailable as e:
                 raise self._refuse("stale", e) from e
         try:
-            changed_files_count = runtime.world_sync.sync(plan)
+            changed_files_count = runtime.world_sync.sync(
+                plan, lambda path: self._server.logger.warning(self._tr("command.sync.retained_kept", title=False, path=path)),
+            )
         except SourceVanished as e:
             message = self._tr("command.sync.fail.vanished")
             self._server.broadcast(message)
