@@ -136,8 +136,9 @@ class MirrorManager:
         # Spans running an action and taking its ticket, so tickets follow execution order.
         self._action_lock = Lock()
         self._unloaded = False
-        # Excludes adoption from unload, so the process record is never written after unload.
-        self._adopt_lock = Lock()
+        # Excludes adopting and launching from unload, so neither the record is written nor the mirror started after it.
+        # Taken before the controller's action lock.
+        self._lifecycle_lock = Lock()
 
         server.logger.info(rtr("manager.load", prefix=command_prefix))
         self._register_commands(reload_method)
@@ -421,7 +422,13 @@ class MirrorManager:
         """
         command = "kill" if action is Action.FORCEKILL else action.value
         with self._report_api_error(source):
-            result = runtime.controller.execute(action, listed, retry)
+            if action is Action.START:
+                with self._lifecycle_lock:
+                    if self._unloaded:
+                        return False
+                    result = runtime.controller.execute(action, listed, retry)
+            else:
+                result = runtime.controller.execute(action, listed, retry)
             if result.accepted:
                 self.server.broadcast(self.rtr("command._execute.success", prompt=self.rtr(f"command.{command}.success", title=False).to_legacy_text()))
                 return True
@@ -722,7 +729,7 @@ class MirrorManager:
             if runtime is not checked and not self._check_permission(runtime, source, "recover"):
                 return
             with self._report_api_error(source):
-                with self._adopt_lock:
+                with self._lifecycle_lock:
                     if self._unloaded:
                         return
                     result = runtime.controller.recover(pid, shown=shown, full=full)
@@ -760,7 +767,7 @@ class MirrorManager:
             # A reload, start or sync took the hold first; it or a manual recover handles the process.
             if not held:
                 return
-            with self._adopt_lock:
+            with self._lifecycle_lock:
                 if self._unloaded or self._active_runtime() is not runtime:
                     return
                 try:
@@ -881,7 +888,9 @@ class MirrorManager:
                 self._sync_workflow.run(runtime, source, operator_name(source), on_server_stopped)
             finally:
                 # Still under the hold, so the restart is not left to a runtime being replaced.
-                if server_stopped:
+                if server_stopped and self._unloaded:
+                    self.server.logger.warning(self.rtr("command.sync.auto_restart.unloaded", title=False))
+                elif server_stopped:
                     self._run_command("start", source, lambda current: self._start(current, source), confirmable=False)
 
     def history(self, source: CommandSource, context: CommandContext) -> None:
@@ -1018,9 +1027,10 @@ class MirrorManager:
             self.server.reply(info, self.rtr("command.confirm.cancel", action=task.action))
 
     def on_unload(self) -> None:
-        """Stop adopting, drop pending confirmations and kill the process of the subprocess terminal."""
-        with self._adopt_lock:
+        """Stop adopting and launching, refuse commands, drop pending confirmations and kill the process of the subprocess terminal."""
+        with self._lifecycle_lock:
             self._unloaded = True
+            self._available = False
         self.confirmations.clear()
         runtime = self._runtime
         if runtime is not None and runtime.subprocess_terminal is not None:

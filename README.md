@@ -572,6 +572,7 @@ action:
 
 **auto_server_restart** `bool`
 - 此选项仅在`ensure_server_closed`为`true`时生效。当此选项为`true`时, 如果同步时镜像服`正在运行`, 那么将在尝试自动停止镜像服、等待MCDR也退出后进行同步, 并在同步完成后自动重启镜像服。等待时间见`stop.timeout`
+- 同步进行时请不要重载或卸载本插件：插件卸载后不会再重启镜像服，而重载后的插件可能在旧的同步仍在复制时接受新的`start`或`sync`。
 
 **auto_mcdr_stop** `bool`
 - 此选项仅在`ensure_server_closed`为`true`时生效。当此选项为`true`时, 如果同步时镜像服为`服务端已停止, MCDR仍在运行`, 那么将让MCDR退出后进行同步。同步完成后不会重启, 因为同步前服务端本来就没有运行。等待时间见`stop.timeout`

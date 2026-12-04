@@ -577,6 +577,7 @@ While a sync is in progress (from the automatic stop, the wait, the backup and t
 
 **auto_server_restart** `bool`
 - This option only takes effect when `ensure_server_closed` is `true`. When this option is `true`, if the mirror server is `running` during synchronization, it will attempt to automatically stop the mirror server, wait for MCDR to exit as well, perform synchronization, and automatically restart the mirror server after the synchronization is completed. For how long it waits, see `stop.timeout`.
+- Do not reload or unload this plugin while a sync runs: once unloaded, the plugin does not restart the mirror server, and the reloaded plugin may accept a new `start` or `sync` while the old sync is still copying.
 
 **auto_mcdr_stop** `bool`
 - This option only takes effect when `ensure_server_closed` is `true`. When this option is `true`, if the mirror server is `server stopped, MCDR still running` during synchronization, MCDR is made to exit before the synchronization. Nothing is restarted afterwards, since the server was not running before. For how long it waits, see `stop.timeout`.
