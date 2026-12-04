@@ -1,5 +1,6 @@
 import os
 import shutil
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Sequence
@@ -165,47 +166,62 @@ class ClassicWorldSynchronizer:
             if target_path in plan.created and not os.path.isdir(target_path):
                 os.mkdir(target_path)
 
-            copies: list[str] = []
+            copies: list[tuple[str, str]] = []
             for path in plan.selection.paths:
                 source_path = _join(plan.source, path)
                 if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
                     raise SourceVanished(source_path)
+                target_rel = _target_path(target_path, path)
+                parent = target_rel.rpartition("/")[0]
+                target_dir = _join(target_path, parent) if parent else target_path
                 # Retained and ignored paths need no parent; a world's parent is the target itself.
-                if path not in worlds and not (self.paths.retained(path) or self.paths.ignored(path)):
-                    os.makedirs(os.path.dirname(_join(target_path, path)), exist_ok=True)
-                self._sync_entry(plan.source, target_path, path, copies)
+                if path not in worlds and not self._left_alone(path, target_rel):
+                    os.makedirs(target_dir, exist_ok=True)
+                self._sync_entry(plan.source, target_path, path, target_rel, copies)
             with ThreadPoolExecutor(max_workers=self.concurrency) as executor:
-                changed = executor.map(self._copy_if_changed, [_join(plan.source, path) for path in copies], [_join(target_path, path) for path in copies])
+                changed = executor.map(
+                    self._copy_if_changed, [_join(plan.source, path) for path, _ in copies], [_join(target_path, path) for _, path in copies],
+                )
                 changed_files_count += sum(changed)
         
         return changed_files_count
 
-    def _sync_entry(self, source: str, target: str, path: str, copies: list[str]) -> None:
+    def _left_alone(self, path: str, target_path: str) -> bool:
+        """Whether the patterns retain or ignore the entry, by its source path or by its name in the target."""
+        return any(self.paths.retained(p) or self.paths.ignored(p) for p in (path, target_path))
+
+    def _sync_entry(self, source: str, target: str, path: str, target_path: str, copies: list[tuple[str, str]]) -> None:
         """
         Make ``path`` in ``target`` what it is in ``source``, except for what the patterns leave alone.
 
+        ``target_path`` is the same entry as the target names it; it differs from ``path`` only in letter case, where
+        the file system ignores case. An entry is retained or ignored if either name matches, as in PrimeBackup, and
+        retained wins over ignored.
         Directories are created and paths only the target has are deleted immediately.
-        The files to compare and copy are collected into ``copies``, so that they can be copied in parallel.
+        The files to compare and copy are collected into ``copies`` as (source path, target path), so that they can be
+        copied in parallel.
         """
-        if self.paths.retained(path):
+        if self.paths.retained(path) or self.paths.retained(target_path):
             return
-        if self.paths.ignored(path):
-            self._remove(target, path)
+        if self.paths.ignored(path) or self.paths.ignored(target_path):
+            self._remove(target, target_path)
             return
-        src, dst = _join(source, path), _join(target, path)
+        src, dst = _join(source, path), _join(target, target_path)
         if not os.path.isdir(src):
             if os.path.isdir(dst) and not os.path.islink(dst):
-                self._remove(target, path)
-            copies.append(path)
+                self._remove(target, target_path)
+            copies.append((path, target_path))
             return
         if os.path.lexists(dst) and not os.path.isdir(dst):
             os.remove(dst)
         os.makedirs(dst, exist_ok=True)
         names = os.listdir(src)
-        for name in set(os.listdir(dst)).difference(names):
-            self._remove(target, f"{path}/{name}")
+        found = os.listdir(dst)
+        actual = _target_names(dst, names, found)
+        for name in set(found).difference(names, actual.values()):
+            self._remove(target, f"{target_path}/{name}")
         for name in names:
-            self._sync_entry(source, target, f"{path}/{name}", copies)
+            self._sync_entry(source, target, f"{path}/{name}", f"{target_path}/{actual.get(name, name)}", copies)
 
     def _remove(self, root: str, path: str) -> None:
         """Delete ``path`` in ``root``, except retained paths; a directory that still holds one is kept."""
@@ -224,6 +240,51 @@ class ClassicWorldSynchronizer:
 def _join(root: str, path: str) -> str:
     """Join a ``/``-separated relative path to ``root`` with the separator of this platform."""
     return os.path.join(root, *path.split("/"))
+
+
+def _target_path(root: str, path: str) -> str:
+    """``path`` with each component spelled as ``root`` names it, which differs only in letter case; see :func:`_target_names`."""
+    actual = []
+    directory = root
+    for name in path.split("/"):
+        try:
+            found = os.listdir(directory) if os.path.isdir(directory) else []
+        except OSError:
+            # Where the file system ignores case, the name the target uses cannot be told without the listing.
+            if sys.platform in ("win32", "darwin"):
+                raise
+            # A directory may allow passing through but not listing; on Linux, names are exact anyway.
+            found = []
+        name = _target_names(directory, [name], found).get(name, name)
+        actual.append(name)
+        directory = os.path.join(directory, name)
+    return "/".join(actual)
+
+
+def _target_names(directory: str, names: Sequence[str], found: Sequence[str]) -> dict[str, str]:
+    """
+    Map each of ``names`` to the entry of ``directory`` that is the same file under a name differing in letter case.
+
+    That happens only where the file system ignores case, as on Windows and macOS; elsewhere such names are different files.
+
+    :param found: The entries of ``directory``.
+    """
+    by_folded: dict[str, list[str]] = {}
+    present = set(found)
+    for entry in found:
+        by_folded.setdefault(entry.casefold(), []).append(entry)
+    actual = {}
+    for name in names:
+        if name in present:
+            continue
+        for entry in by_folded.get(name.casefold(), ()):
+            try:
+                if os.path.samefile(os.path.join(directory, name), os.path.join(directory, entry)):
+                    actual[name] = entry
+                    break
+            except OSError:
+                continue
+    return actual
 
 
 def _overlap(a: str, b: str) -> bool:
