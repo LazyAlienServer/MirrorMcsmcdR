@@ -103,7 +103,7 @@ class LinuxProxy(TerminalProxy):
 
     def _kill(self, result: ActionResult) -> ActionResult:
         if not self.is_mcdr:
-            return self._forcekill(result)
+            return self._kill_recorded(result)
         if not result.snapshot.evidence.endpoint_alive:
             return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
         if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():

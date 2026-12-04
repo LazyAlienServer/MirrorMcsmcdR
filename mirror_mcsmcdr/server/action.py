@@ -41,6 +41,7 @@ class ActionResult:
         NO_TARGET = "no_target"
         UNREADABLE_LISTENER = "unreadable_listener"
         TARGETS_CHANGED = "targets_changed"
+        FOREIGN_LISTENER = "foreign_listener"
         CONSOLE_INPUT_FAILED = "console_input_failed"
         ALREADY_STOPPING = "already_stopping"
 

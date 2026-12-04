@@ -332,7 +332,7 @@ class TerminalProxy(ServerBackend, ABC):
         return Adoption(None)
 
     def forcekill_targets(self) -> KillTargets:
-        """List what a forced kill would end now."""
+        """List what a forced kill would end now: the recorded processes, then the port listeners outside the record."""
         view = self.tracker.observe(self.listener)
         origin = self._member_origin(view)
         targets = [(process_utils.describe(live.process, origin), live.process) for live in view.members]
@@ -351,7 +351,9 @@ class TerminalProxy(ServerBackend, ABC):
         return KillTargets(view.record, tuple(targets), unreadable)
 
     def _forcekill(self, result: ActionResult, listed: Optional[frozenset[ProcessIdentity]] = None) -> ActionResult:
-        targets = self.forcekill_targets()
+        return self._end_targets(result, self.forcekill_targets(), listed)
+
+    def _end_targets(self, result: ActionResult, targets: KillTargets, listed: Optional[frozenset[ProcessIdentity]] = None) -> ActionResult:
         if targets.unreadable:
             return result.reject(ActionResult.Outcome.UNREADABLE_LISTENER)
         if not targets.processes:
@@ -367,6 +369,18 @@ class TerminalProxy(ServerBackend, ABC):
     def _end(self, targets: KillTargets) -> list[Exception]:
         """Kill the targets of a forced kill and return the errors; a subclass adds the cleanup its console needs."""
         return self._kill_all(process for _, process in targets.processes)
+
+    def _kill_recorded(self, result: ActionResult) -> ActionResult:
+        """
+        End the recorded processes of a plain server, for an ordinary kill.
+
+        A port held by a process outside the record is left to ``kill -f``, which lists it before ending it.
+        """
+        targets = self.forcekill_targets()
+        # kill -f refuses an unreadable listener too, so suggesting it would not help.
+        if not targets.unreadable and any(info.origin is Origin.UNTRACKED for info, _ in targets.processes):
+            return result.reject(ActionResult.Outcome.FOREIGN_LISTENER)
+        return self._end_targets(result, targets)
 
     @staticmethod
     def _kill_all(processes: Iterable[psutil.Process]) -> list[Exception]:
