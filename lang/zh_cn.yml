@@ -103,9 +103,8 @@ mirror_mcsmcdr:
       unavailable: "§c此命令仅在使用 §7subprocess §c代理时可用"
       unknown: "§b{server_name} §c状态未知，无法发送命令，请先查看 §7{prefix} status"
     recover:
-      # " MCDR" carries the space it needs after a Chinese character; whatever follows {server_type} is punctuation
       server_type:
-        mcdr: " MCDR"
+        mcdr: MCDR
         server: 服务端
       success: 已接管
       no_console: "§e未找到可以输入指令的控制台，只能使用 §7{prefix} kill -f §e强制结束"
