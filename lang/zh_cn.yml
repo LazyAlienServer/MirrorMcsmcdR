@@ -278,7 +278,7 @@ mirror_mcsmcdr:
       success: §b{server_name} §a正在进行同步...
       world_file: "'sync.world' 匹配到了文件而非世界目录，跳过同步；如果要同步它，请移入 'sync.extra_patterns'：{path}"
       retained_kept: "目标目录中有被 'sync.retain_patterns' 保留的内容，将不会被源服务器的同名文件替换：{path}"
-      skipped: "§e按缺失目标处理策略，跳过了 §b{count} §e个不存在的路径或规则。详情见控制台"
+      skipped: "§e按缺失目标处理策略，跳过了 §b{count} §e个不存在或不可用的路径或规则。详情见控制台"
       missing:
         source_world: "世界规则在 {source} 中没有选中任何目录：{pattern}"
         extra_pattern: "额外规则在 {source} 中、世界目录以外没有匹配到任何内容：{pattern}"
@@ -292,7 +292,7 @@ mirror_mcsmcdr:
         deleted: "删除 {items}"
         files: "§b{count} §f个文件"
         dirs: "§b{count} §f个目录"
-        skipped: "跳过 §b{count} §f个不存在的路径或规则"
+        skipped: "跳过 §b{count} §f个不存在或不可用的路径或规则"
         and: "、"
         separator: "，"
       identical: §a文件完全相同，无需同步

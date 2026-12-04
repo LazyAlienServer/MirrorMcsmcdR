@@ -278,7 +278,7 @@ mirror_mcsmcdr:
       success: §b{server_name}§a is syncing...
       world_file: "Matched by 'sync.world' but a file, not a world directory, so it is skipped; to sync it, move it to 'sync.extra_patterns': {path}"
       retained_kept: "Target directory holds content kept by 'sync.retain_patterns', not replaced by the source file of the same name: {path}"
-      skipped: "§eSkipped §b{count}§e missing path(s) or pattern(s) under the missing-path policy. See the console for details"
+      skipped: "§eSkipped §b{count}§e missing or unusable path(s) or pattern(s) under the missing-path policy. See the console for details"
       missing:
         source_world: "World pattern selects no directory in {source}: {pattern}"
         extra_pattern: "Extra pattern matches nothing outside the worlds in {source}: {pattern}"
@@ -292,7 +292,7 @@ mirror_mcsmcdr:
         deleted: "deleted {items}"
         files: "§b{count}§f file(s)"
         dirs: "§b{count}§f directory(ies)"
-        skipped: "skipped §b{count}§f missing path(s) or pattern(s)"
+        skipped: "skipped §b{count}§f missing or unusable path(s) or pattern(s)"
         and: " and "
         separator: ", "
       identical: §aNo changes detected
