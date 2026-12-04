@@ -31,7 +31,7 @@ mirror_mcsmcdr:
       fail.stopping: §cCannot reload config §7({prefix})§c while §b{server_name}§c is stopping. Wait for it, or run §7{prefix} kill§c first
       advanced_console: "§eThe mirror MCDR has §7advanced_console§e turned on, which does not suit the §7subprocess§e proxy: on Linux it writes extra prompts and blank lines, and on Windows it logs an error in the mirror's log. Set it to §7false§e in the mirror MCDR's config file; see the console for details"
       advanced_console_path: "The mirror MCDR's config file: {path}"
-      terminal_unused: "§b{prefix}§f: both §7'mcsm'§f and §7'terminal'§f are enabled; only MCSM is used, §7'terminal'§f has no effect"
+      terminal_unused: "§b{prefix}§f: when §7'mcsm'§f and §7'terminal'§f are both enabled, only MCSM is used and §7'terminal'§f has no effect"
     permission_denied: §b{server_name}§c Permission denied
     console_only: §b{server_name}§c Console-only command
     mcsm_disabled: §cMCSM-API is disabled
@@ -64,7 +64,7 @@ mirror_mcsmcdr:
       title: "§eInterface Status"
       enabled: "§aEnabled"
       disabled: "§7Disabled"
-      unused: "§7Enabled, but unused while MCSM is enabled"
+      unused: "§7'terminal' has no effect while MCSM is enabled"
       error: "§cConfig error"
 
     confirm:
@@ -107,7 +107,7 @@ mirror_mcsmcdr:
         mcdr: MCDR
         server: server
       success: adopted
-      no_console: "§eNo console to type commands into was found; only §7{prefix} kill -f§e can end it"
+      no_console: "§eNo console to type commands into was found; only §7{prefix} kill -f§e can forcefully end it"
       observe_failed: "§eError while looking at the processes after adopting; cannot confirm that its child processes are recorded: §4{e}"
       found:
         title: "§eUntracked {server_type} in the launch path§7: §b{count}"
@@ -128,10 +128,10 @@ mirror_mcsmcdr:
           plain: "An untracked server runs in the launch path; with is_mcdr set to false it is never adopted automatically:"
           ambiguous: "Several untracked {server_type} processes run in the launch path; none was adopted, pick one with {prefix} recover <pid>:"
           foreign_listener: "An untracked {server_type} runs in the launch path, but the port is held by a process outside it; it was not adopted:"
-          gone: "The untracked {server_type} exited while it was being adopted:"
+          gone: "The untracked {server_type} exited while the plugin tried to adopt it:"
       fail:
         unsupported: The current config does not support the §7recover§f command; enable §7'terminal'§f and disable §7'mcsm'
-        tracked: "the plugin is tracking the processes of §b{server_name}§f; there is nothing to adopt"
+        tracked: "the plugin already tracks the processes of §b{server_name}§f; there is nothing to adopt"
         none_found: there is no untracked {server_type} in the launch path
         ambiguous: several untracked {server_type} processes were found; pick one with §7{prefix} recover <pid>
         not_found: PID §b{pid}§f is not an untracked {server_type} that can be adopted
@@ -160,13 +160,13 @@ mirror_mcsmcdr:
       foreign_listener: "the port is held by untracked processes; §7{prefix} kill -f§f ends them"
       untracked: "an untracked {server_type} is running in the launch path; §7{prefix} recover§f adopts it"
       start_pending: "starting command sent; waiting for the server to open the port"
-      port_closed: "the server process is running but the port is not open; it may be starting or exiting. If it stays so, check §7'port'§f in the config, or end it with §7{prefix} kill"
-      port_released: "the server has closed the port and is exiting; if it stays so, end it with §7{prefix} kill"
+      port_closed: "the server process is running but the port is not open; it may be starting or exiting. If the port stays closed for long, check §7'port'§f in the config, or end it with §7{prefix} kill"
+      port_released: "the server has closed the port and is exiting; if it does not exit for long, end it with §7{prefix} kill"
       stop_pending: "stopping command sent; waiting for the processes to exit"
       console_closing: the console is closing
-      mcdr_only: "MCDR may be idle or exiting; §7{prefix} start§f starts the server in it, §7{prefix} stop§f makes MCDR exit, §7{prefix} kill§f ends it"
-      orphan_screen: "the launch command has ended but the terminal is left; §7{prefix} kill§f closes it"
-      orphan_process: "the plugin can no longer send commands to these processes; if they have not exited after a while, end them with §7{prefix} kill -f"
+      mcdr_only: "MCDR may be idle or exiting; §7{prefix} start§f starts the server in it again, §7{prefix} stop§f makes MCDR exit, §7{prefix} kill§f ends MCDR"
+      orphan_screen: "the launch command has ended but the terminal has not closed; §7{prefix} kill§f closes it"
+      orphan_process: "the plugin can no longer send commands to these processes; if they do not exit for long, forcefully end them with §7{prefix} kill -f"
       mcdr_missing: "the server is running but MCDR has exited or cannot be recognized; §7{prefix} kill§f ends it"
 
     outcome:
@@ -251,19 +251,19 @@ mirror_mcsmcdr:
       fail:
         task_exist: §b{server_name} §calready has a sync in progress
         target: "§cSync cancelled: cannot read the mirror's MCDR config to tell the sync target. Check the mirror's config.yml, or set §7'sync.target'§c. See the console for details"
-        overlap: "§cSync cancelled: a path to sync of the source server and one of §b{server_name}§c are the same, or one is inside the other. See the console for details"
+        overlap: "§cSync cancelled: the source paths and target paths overlap. See the console for details"
         overlap_path: "Source path and target path overlap: {source} -> {target}"
-        target_overlap: "§cSync cancelled: the target paths are nested. See the console for details"
+        target_overlap: "§cSync cancelled: the target paths overlap. See the console for details"
         target_overlap_path: "Target paths overlap: {a} -> {b}"
         missing: "§cSync cancelled: §b{count}§c path(s) or pattern(s) in the sync config are missing or unusable. See the console for details"
         nothing: "§cSync cancelled: everything to sync was skipped as missing, nothing is left to copy. See the console for details"
         source_unreadable: "§cSync cancelled: §b{count}§c directory(ies) to sync on the source server cannot be read. See the console for details"
         source_unreadable_path: "Source directory cannot be read: {path} ({reason})"
-        vanished: "§cSync stopped: a path to sync disappeared from the source server; §b{server_name}§c may hold an incomplete copy. See the console for details"
+        vanished: "§cSync stopped: a path to sync disappeared from the source server before it was copied; §b{server_name}§c may hold an incomplete copy. See the console for details"
         vanished_path: "Source path disappeared before it was copied: {path}"
         target_appeared: "§cSync cancelled: a target directory that may not be backed up appeared while the mirror was stopping. See the console for details"
         target_appeared_path: "Target directory to create appeared while the mirror was stopping: {path}"
-        clash: "§cSync cancelled: §b{count}§c path(s) of §7'sync.extra_patterns'§c are a file on one side and a directory on the other. See the console for details"
+        clash: "§cSync cancelled: §b{count}§c path(s) selected by §7'sync.extra_patterns'§c differ in type (file or directory) between the source server and the target. See the console for details"
         clash_path: "Source path and target path differ in type: {source} -> {target}"
         unsupported: "§cOperation failed / §b{server_name}§c: the current config does not support querying the status; configure §7'mcsm'§c or §7'terminal'"
       hint:
@@ -276,9 +276,9 @@ mirror_mcsmcdr:
         fail: §cAuto-stop failed, §b{server_name} §f{status}
         unloaded: "The plugin was unloaded; §b{server_name}§f is not started again after the sync"
       success: §b{server_name}§a is syncing...
-      world_file: "Matched by 'sync.world' but a file, not a world directory; not synced, add it to 'sync.extra_patterns' to sync it: {path}"
+      world_file: "Matched by 'sync.world' but a file, not a world directory, so it is skipped; to sync it, move it to 'sync.extra_patterns': {path}"
       retained_kept: "Target directory holds content kept by 'sync.retain_patterns', not replaced by the source file of the same name: {path}"
-      skipped: "§eSkipped §b{count}§e missing path(s) or pattern(s) of the sync config, as §7'sync.missing'§e says. See the console for details"
+      skipped: "§eSkipped §b{count}§e missing path(s) or pattern(s) under the missing-path policy. See the console for details"
       missing:
         source_world: "World pattern selects no directory in {source}: {pattern}"
         extra_pattern: "Extra pattern matches nothing outside the worlds in {source}: {pattern}"
@@ -298,12 +298,12 @@ mirror_mcsmcdr:
       identical: §aNo changes detected
       error: "§cAn error occurred while syncing, please check the console for details"
       backup:
-        start: "§b{server_name}§f: backing up with its §3PrimeBackup§f..."
+        start: "§fBacking up with §b{server_name}§f's §3PrimeBackup§f..."
         done: "§aBackup §b#{backup_id}§a of §b{server_name}§a created"
-        skipped: "§b{server_name}§f holds nothing of what is synchronized yet, nothing to back up"
+        skipped: "§b{server_name}§f holds nothing of what is synchronized, nothing to back up"
         unavailable: "§cSync cancelled, no backup can be made: {reason}. See the console for details"
         failed: "§cSync cancelled, the backup failed: {reason}. See the console for details"
-        stale: "§cSync cancelled before copying: {reason}. The backup is no longer current"
+        stale: "§cSync cancelled before copying: {reason}. §b{server_name}§c started after the backup and may have written data the backup lacks"
         warnings: "§b{count} §esetting(s) of §b{server_name}§e's §3PrimeBackup§e differ from the sync settings, so the backup may not hold everything the sync overwrites. See the console for details"
         detail: "Pre-sync backup of §b{server_name}§f: {detail}"
         output: "§7Last lines of the §3PrimeBackup§7 output:\n§f{output}"
@@ -322,7 +322,7 @@ mirror_mcsmcdr:
           mirror_not_stopped: "§b{server_name}§c is {status}, not stopped"
           probe_failed: "§cthe §3PrimeBackup§c command line tool exited with code {code}; are its Python dependencies installed?"
           launch: "§ccannot start the §3PrimeBackup§c command line tool"
-          timeout: "§3PrimeBackup§c did not finish within {timeout} seconds"
+          timeout: "§3PrimeBackup§c did not finish within §b{timeout}§c seconds; the backup timed out"
           exit_code: "§3PrimeBackup§c exited with code {code}"
           no_backup_id: "§3PrimeBackup§c did not report a backup id"
           backup_id_mismatch: "§3PrimeBackup§c reported different backup ids: {ids}"
@@ -357,8 +357,8 @@ mirror_mcsmcdr:
       other: "[{code}] Unexpected status from the panel"
 
   screen:
-    error: "§cScreen error, please report this problem to operators; see the console for details"
-    missing: "§cCannot find §7screen§c: it is not installed, or MCDR was started with a PATH without it; please report this to operators, see the console for details"
+    error: "§cScreen error, please report this problem to operators. See the console for details"
+    missing: "§cCannot find §7screen§c: it is not installed, or MCDR was started with a PATH without it; please report this to operators. See the console for details"
     missing_detail: "screen is not found in this PATH: {path}"
     error_detail: "Screen error: {e}"
 
@@ -376,4 +376,4 @@ mirror_mcsmcdr:
   
   error.unknown: §cUnknown error, please check the console for details
   error.check_failed: "Cannot check the status of §b{server_name}§f; waiting on until the timeout: {e}"
-  error.check_failed_final: "Still cannot check the status of §b{server_name}§f at the timeout: {e}"
+  error.check_failed_final: "Timed out, still cannot check the status of §b{server_name}§f: {e}"
