@@ -2,7 +2,6 @@ import json
 from typing import Any
 
 import requests
-from mcdreforged.api.all import ServerInterface
 from requests import Response
 
 from mirror_mcsmcdr.config.proxy_config import MCSMConfig
@@ -12,7 +11,11 @@ from mirror_mcsmcdr.server.status import Evidence, ServerState
 
 
 class MCSManagerProxyError(Exception):
-    """An error reply from the MCSManager panel, with its message translated."""
+    """
+    An error reply from the MCSManager panel.
+
+    ``detail`` is the panel's own message, which may reveal its setup, so it is for the console only.
+    """
 
     def __init__(self, req: Response) -> None:
         error = json.loads(req.text)
@@ -20,7 +23,9 @@ class MCSManagerProxyError(Exception):
             error = error["error"]
         elif "data" in error.keys():
             error = error["data"]
-        super().__init__(ServerInterface.si().rtr(f"mirror_mcsmcdr.mcsm.error.{req.status_code}", error=error).to_plain_text())
+        self.status_code = req.status_code
+        self.detail = str(error)
+        super().__init__(f"[{self.status_code}] {self.detail}")
 
 
 # Transient errors. A failed request's message contains the URL with the API key, so show it on the console only.

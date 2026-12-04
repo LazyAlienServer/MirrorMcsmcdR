@@ -24,6 +24,8 @@ CONSOLE_OPERATOR = "[console]"
 _CONFIRM_PROMPTS = frozenset({"start", "stop", "kill", "forcekill", "sync", "recover"})
 # Transient: start/stop waits keep polling through them.
 _CHECK_ERRORS: tuple[type[Exception], ...] = (*REQUEST_ERRORS, ScreenError)
+# Panel status codes with a message of their own under mcsm.error; others use mcsm.error.other.
+_MCSM_STATUS_KEYS = frozenset({400, 403, 500, 503})
 
 CommandAction = Callable[[MirrorRuntime], object]
 
@@ -402,7 +404,10 @@ class MirrorManager:
     def _tell_error(self, source: CommandSource, error: Exception) -> None:
         """Reply an MCSM, screen or request error to ``source``. Details that may name paths or the API key go to the console only."""
         if isinstance(error, MCSManagerProxyError):
-            source.reply(rtr("mcsm.error.request", e=error))
+            self.server.logger.warning(rtr("mcsm.error.detail", title=False, code=error.status_code, detail=error.detail))
+            known = error.status_code in _MCSM_STATUS_KEYS
+            reason = rtr(f"mcsm.error.{error.status_code if known else 'other'}", title=False, code=error.status_code).to_legacy_text()
+            source.reply(rtr("mcsm.error.request", e=reason))
         elif isinstance(error, ScreenError):
             # Names the screen session, pid and arguments: console only.
             self.server.logger.warning(rtr("screen.error_detail", title=False, e=error))

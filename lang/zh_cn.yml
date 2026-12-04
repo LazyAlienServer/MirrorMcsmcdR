@@ -347,11 +347,13 @@ mirror_mcsmcdr:
   mcsm:
     disabled: §cMCSM-API 未启用
     error:
-      request: "§cMCSM 请求错误，请报告管理员：§4{e}"
-      "400": "[400] 请求参数错误，请尝试前往 GitHub 提交 issue 以解决（{error}）"
-      "403": "[403] 请求权限不足，请报告服务器管理员（{error}）"
-      "500": "[500] 未知的服务器内部错误（{error}）"
+      request: "§cMCSM 请求错误，请报告管理员：§4{e}§c。详情见控制台"
+      detail: "MCSM 面板返回 [{code}]：{detail}"
+      "400": "[400] 请求参数错误，请尝试前往 GitHub 提交 issue 以解决"
+      "403": "[403] 请求权限不足，请报告服务器管理员"
+      "500": "[500] 未知的服务器内部错误"
       "503": "[503] 请求过于频繁"
+      other: "[{code}] 面板返回了意外的状态"
 
   screen:
     error: "§cScreen 错误，请报告管理员，详情见控制台"

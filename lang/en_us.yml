@@ -346,11 +346,13 @@ mirror_mcsmcdr:
   mcsm:
     disabled: §cMCSM-API is disabled
     error:
-      request: "§cMCSM request error, please report this problem to operators: §4{e}"
-      "400": "[400] Bad Request, please open an issue on GitHub ({error})"
-      "403": "[403] Forbidden, please report this problem to operators ({error})"
-      "500": "[500] Internal Server Error ({error})"
+      request: "§cMCSM request error, please report this problem to operators: §4{e}§c. See the console for details"
+      detail: "MCSM panel replied [{code}]: {detail}"
+      "400": "[400] Bad Request, please open an issue on GitHub"
+      "403": "[403] Forbidden, please report this problem to operators"
+      "500": "[500] Internal Server Error"
       "503": "[503] Server Unavailable"
+      other: "[{code}] Unexpected status from the panel"
 
   screen:
     error: "§cScreen error, please report this problem to operators; see the console for details"
