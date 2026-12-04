@@ -31,7 +31,7 @@ class MultiConfigLoader:
         """
         Load all mirror configs, and rewrite the config file with the template's comments when it needs changes.
 
-        :raises ValueError: A legacy config.json does not hold a JSON object.
+        :raises ValueError: config.yml or a legacy config.json does not hold a mapping.
         """
         yaml = self._create_yaml()
         template = self._load_template(yaml)
@@ -178,7 +178,7 @@ class MultiConfigLoader:
         Read the user config from config.yml, or from a legacy config.json, which is then renamed to a backup.
 
         :return: The entries by command prefix, and the file they came from; None if there is no config file.
-        :raises ValueError: A legacy config.json does not hold a JSON object.
+        :raises ValueError: config.yml or a legacy config.json does not hold a mapping.
         """
         path = self.config_path
         if not path.is_file():
@@ -195,8 +195,13 @@ class MultiConfigLoader:
 
         yaml = YAML(typ='safe')
         with path.open('r', encoding='utf8') as file:
-            # A blank or comment-only file parses as None.
-            return yaml.load(file) or {}, path
+            config = yaml.load(file)
+        # A blank or comment-only file parses as None.
+        if config is None:
+            return {}, path
+        if not isinstance(config, dict):
+            raise ValueError("config.yml must hold a mapping of command prefixes")
+        return config, path
 
     @staticmethod
     def _create_yaml() -> YAML:
