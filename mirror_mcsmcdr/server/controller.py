@@ -47,8 +47,9 @@ class Reviewed:
     """What the operator was shown before confirming an adoption."""
 
     identity: ProcessIdentity
-    # For a whole terminal, every process in it; empty otherwise.
+    # For a whole terminal, every process in it, and its outermost process; empty and None otherwise.
     tree: frozenset[ProcessIdentity] = frozenset()
+    root: Optional[ProcessIdentity] = None
 
 
 @dataclass(frozen=True)
@@ -223,12 +224,12 @@ class ServerController:
             if self.status().evidence.members_alive:
                 tracked = terminal.adopted_root() if full else None
                 if tracked is None:
-                    return RecoverResult(RecoverOutcome.TRACKED)
+                    # A confirmed upgrade whose adopted MCDR has exited since, while its children still run.
+                    return RecoverResult(RecoverOutcome.GONE if shown is not None and not _alive(shown.identity) else RecoverOutcome.TRACKED)
             processes = [tracked] if tracked is not None else terminal.find_untracked()[0]
             found = tuple(process_utils.describe(process, Origin.UNTRACKED if tracked is None else Origin.ADOPTED) for process in processes)
-            if not processes:
-                return RecoverResult(RecoverOutcome.NONE_FOUND)
             if shown is not None:
+                # A confirmed process no longer found has exited or been adopted meanwhile.
                 process = next((process for process in processes if process.pid == shown.identity[0]), None)
                 try:
                     if process is None or process_utils.start_token(process) != shown.identity[1]:
@@ -236,6 +237,8 @@ class ServerController:
                 except psutil.Error:
                     return RecoverResult(RecoverOutcome.GONE, found)
             else:
+                if not processes:
+                    return RecoverResult(RecoverOutcome.NONE_FOUND)
                 if pid is None and len(processes) > 1:
                     return RecoverResult(RecoverOutcome.AMBIGUOUS, found)
                 process = next((process for process in processes if pid is None or process.pid == pid), None)
@@ -246,6 +249,9 @@ class ServerController:
                 root, adoption = process, None
                 if full:
                     located = terminal.terminal_of(process)
+                    if shown is not None and (located is None or _identity(located[0]) != shown.root):
+                        # The terminal shown has closed, and the MCDR now runs in another one or in none.
+                        return RecoverResult(RecoverOutcome.GONE, found, picked)
                     if located is None:
                         return RecoverResult(RecoverOutcome.NO_TERMINAL, found, picked)
                     root, adoption = located
@@ -260,7 +266,7 @@ class ServerController:
                 if shown is not None and not identities <= shown.tree:
                     return RecoverResult(RecoverOutcome.CHANGED, found, picked)
                 if dry_run:
-                    reviewed = Reviewed((process.pid, process_utils.start_token(process)), identities)
+                    reviewed = Reviewed(_identity(process), identities, _identity(root) if full else None)
                     listed: tuple[ProcessInfo, ...] = ()
                     if full:
                         known = {member.pid for member in terminal.tracker.live_processes()[0]} if tracked is not None else set()
@@ -356,12 +362,26 @@ class ServerController:
         return pending if snapshot.state is pending else None
 
 
+def _identity(process: psutil.Process) -> ProcessIdentity:
+    """:raises psutil.Error: The process is gone or cannot be read."""
+    return process.pid, process_utils.start_token(process)
+
+
+def _alive(identity: ProcessIdentity) -> bool:
+    """Whether the process is still there and has not exited, as the tracker judges its members."""
+    try:
+        process = psutil.Process(identity[0])
+        return _identity(process) == identity and process_utils.is_alive(process)
+    except psutil.Error:
+        return False
+
+
 def _identities(processes: list[psutil.Process]) -> frozenset[ProcessIdentity]:
     """Return the identities of ``processes``, leaving out those that have exited or cannot be read."""
     found = set()
     for process in processes:
         try:
-            found.add((process.pid, process_utils.start_token(process)))
+            found.add(_identity(process))
         except psutil.Error:
             pass
     return frozenset(found)
