@@ -513,24 +513,27 @@ class MirrorManager:
             origin=self.rtr(f"command.process.origin.{info.origin.value}", title=False),
         )
 
-    def _single_process_text(self, info: Optional[ProcessInfo], protected: set[str]) -> str:
+    # Process texts are kept as translations, so each recipient reads them in its own language.
+    def _single_process_text(self, info: Optional[ProcessInfo], protected: set[str]) -> RTextBase:
         if info is None:
-            return self.rtr("command.status.not_running", title=False).to_legacy_text()
+            return self.rtr("command.status.not_running", title=False)
         if {"name", "pid"} <= protected:
-            return self.rtr("command.status.running", title=False).to_legacy_text()
+            return self.rtr("command.status.running", title=False)
         return self._process_text(info, protected)
 
-    def _processes_text(self, infos: tuple[ProcessInfo, ...], protected: set[str]) -> str:
+    def _processes_text(self, infos: tuple[ProcessInfo, ...], protected: set[str]) -> RTextBase:
         if {"name", "pid"} <= protected:
-            return self.rtr("command.status.count", title=False, count=len(infos)).to_legacy_text()
-        return ", ".join(self._process_text(info, protected) for info in infos)
+            return self.rtr("command.status.count", title=False, count=len(infos))
+        return RTextBase.join(self.rtr("command.process.separator", title=False), (self._process_text(info, protected) for info in infos))
 
-    def _process_text(self, info: ProcessInfo, protected: set[str]) -> str:
+    def _process_text(self, info: ProcessInfo, protected: set[str]) -> RTextBase:
         if info.pid is None:
-            return self.rtr("command.process.unreadable", title=False).to_legacy_text()
-        name = "" if "name" in protected else info.name or "?"
-        pid = "" if "pid" in protected else f"PID {info.pid}"
-        return f"{name} ({pid})" if name and pid else name or pid
+            return self.rtr("command.process.unreadable", title=False)
+        if "pid" in protected:
+            return RText(info.name or "?")
+        if "name" in protected:
+            return self.rtr("command.process.text.pid", title=False, pid=info.pid)
+        return self.rtr("command.process.text.full", title=False, name=info.name or "?", pid=info.pid)
 
     def start(self, source: CommandSource, context: CommandContext) -> None:
         self._run_command("start", source, lambda runtime: self._manual_start(runtime, source), checked=Action.START)

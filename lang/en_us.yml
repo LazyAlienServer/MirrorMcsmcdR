@@ -202,6 +202,10 @@ mirror_mcsmcdr:
         picked: "§7- §f{process} §e(to be adopted)"
         untracked: "§7- §f{process} §c(not tracked)"
       unreadable: "a process that cannot be read"
+      text:
+        full: "{name} (PID §b{pid}§f)"
+        pid: "PID §b{pid}§f"
+      separator: ", "
       origin:
         launched: started by the plugin
         adopted: adopted by the plugin

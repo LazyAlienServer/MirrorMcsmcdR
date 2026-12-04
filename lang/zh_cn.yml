@@ -203,6 +203,10 @@ mirror_mcsmcdr:
         picked: "§7- §f{process} §e（即将接管）"
         untracked: "§7- §f{process} §c（未跟踪）"
       unreadable: "无法读取的进程"
+      text:
+        full: "{name}（PID §b{pid}§f）"
+        pid: "PID §b{pid}§f"
+      separator: "、"
       origin:
         launched: 插件启动的进程
         adopted: 插件接管的进程
