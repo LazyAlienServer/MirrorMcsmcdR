@@ -106,6 +106,7 @@ mirror_mcsmcdr:
         server: server
       success: adopted
       no_console: "§eNo console to type commands into was found; only §7{prefix} kill -f§e can end it"
+      observe_failed: "§eError while looking at the processes after adopting; cannot confirm that its child processes are recorded: §4{e}"
       found:
         title: "§eUntracked {server_type} in the launch path§7: §b{count}"
         count: "§eUntracked {server_type} in the launch path§7: §b{count}"

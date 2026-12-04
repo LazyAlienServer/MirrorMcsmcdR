@@ -60,6 +60,8 @@ class RecoverResult:
     reviewed: Optional[Reviewed] = None
     # For a whole terminal, every process in it, the root first.
     terminal: tuple[ProcessInfo, ...] = ()
+    # Raised while taking in the descendants of an adopted mirror; the adoption itself stands.
+    observe_error: Optional[Exception] = None
 
     @property
     def ok(self) -> bool:
@@ -271,8 +273,19 @@ class ServerController:
                 return RecoverResult(RecoverOutcome.GONE, found, picked)
             # A start or stop issued before does not describe the adopted mirror.
             self._set_intent(None)
-            adopted = tuple(process_utils.describe(member, Origin.ADOPTED) for member in tree) if full else ()
-            return RecoverResult(RecoverOutcome.ADOPTED, found, replace(picked, origin=Origin.ADOPTED), adoption.console is not None, terminal=adopted)
+            observe_error: Optional[Exception] = None
+            try:
+                # Take in the descendants now; one that a parent leaves before the next status would be lost to the record.
+                terminal.observe()
+            except Exception as error:
+                observe_error = error
+            # The descendants may not be in the record; list only what is sure to be.
+            recorded = tree if observe_error is None else [root]
+            adopted = tuple(process_utils.describe(member, Origin.ADOPTED) for member in recorded) if full else ()
+            return RecoverResult(
+                RecoverOutcome.ADOPTED, found, replace(picked, origin=Origin.ADOPTED), adoption.console is not None, terminal=adopted,
+                observe_error=observe_error,
+            )
 
     def _terminal(self) -> Optional[TerminalProxy]:
         """Return the backend that runs the forced kill, which is the one that tracks the processes."""

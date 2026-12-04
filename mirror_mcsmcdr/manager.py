@@ -734,6 +734,8 @@ class MirrorManager:
                 self._report_processes(runtime, source, result.terminal or (result.picked,), "command.recover.adopted", title=False)
                 if not result.console:
                     source.reply(self.rtr("command.recover.no_console", title=False))
+                if result.observe_error is not None:
+                    self.server.logger.warning(self.rtr("command.recover.observe_failed", title=False, e=result.observe_error))
 
     def _report_recover_failure(self, runtime: MirrorRuntime, source: CommandSource, result: RecoverResult, pid: Optional[int]) -> None:
         """Tell ``source`` why nothing was adopted, listing the candidates if there were any."""
@@ -775,6 +777,8 @@ class MirrorManager:
             self.server.logger.warning(self._console_process_line(info if adopted else replace(info, origin=Origin.UNTRACKED)))
         if adopted and not result.console:
             self.server.logger.warning(self.rtr("command.recover.no_console", title=False))
+        if result.observe_error is not None:
+            self.server.logger.warning(self.rtr("command.recover.observe_failed", title=False, e=result.observe_error))
         self.server.broadcast(self.rtr(f"command.recover.auto.{'adopted' if adopted else 'found'}"))
 
     def stop(self, source: CommandSource, context: CommandContext, retry: bool = False) -> None:
