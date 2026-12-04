@@ -4,7 +4,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import replace
 from threading import Event, Lock
-from typing import Callable, Iterator, Optional, Pattern
+from typing import Any, Callable, Iterator, Optional, Pattern
 
 from mcdreforged.api.all import CommandSource, PluginServerInterface, RTextBase
 
@@ -161,11 +161,10 @@ class SyncWorkflow:
         try:
             return sync_targets(runtime.config)
         except MCDRConfigError as e:
-            message = self._tr("command.sync.fail.target")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.target")
             # It names a path, so console only.
             self._server.logger.warning(str(e))
-            raise _SyncRefused(message.to_plain_text()) from e
+            raise refusal from e
 
     def _plan(self, runtime: MirrorRuntime, source_path: str, targets: list[str]) -> SyncPlan:
         """
@@ -180,41 +179,36 @@ class SyncWorkflow:
         unreadable = plan.selection.unreadable
         if unreadable:
             # Missing or selected paths cannot be told apart from unreadable ones.
-            message = self._tr("command.sync.fail.source_unreadable", count=len(unreadable))
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.source_unreadable", count=len(unreadable))
             for path, reason in unreadable:
                 self._server.logger.warning(self._tr("command.sync.fail.source_unreadable_path", title=False, path=path, reason=reason))
-            raise _SyncRefused(message.to_plain_text())
+            raise refusal
         for name in plan.selection.world_files:
             self._server.logger.warning(self._tr("command.sync.world_file", title=False, path=os.path.join(plan.source, name)))
         if plan.refused:
-            message = self._tr("command.sync.fail.missing", count=len(plan.refused))
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.missing", count=len(plan.refused))
             self._log_missing(plan.refused)
-            raise _SyncRefused(message.to_plain_text())
+            raise refusal
         overlapping = runtime.world_sync.overlapping(plan.source, plan.targets, plan.selection.paths)
         if overlapping:
-            message = self._tr("command.sync.fail.overlap")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.overlap")
             for source_world, target_world in overlapping:
                 self._server.logger.warning(self._tr("command.sync.fail.overlap_path", title=False, source=source_world, target=target_world))
-            raise _SyncRefused(message.to_plain_text())
+            raise refusal
         nested = runtime.world_sync.nested_targets(plan.targets, plan.selection.paths)
         if nested:
-            message = self._tr("command.sync.fail.target_overlap")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.target_overlap")
             for first, second in nested:
                 self._server.logger.warning(self._tr("command.sync.fail.target_overlap_path", title=False, a=first, b=second))
-            raise _SyncRefused(message.to_plain_text())
+            raise refusal
         clashing = runtime.world_sync.clashing(plan.source, plan.targets, plan.selection.extras)
         if clashing:
             raise self._refuse_clash(clashing)
         if plan.empty:
             # An empty sync would look like one that found nothing changed.
-            message = self._tr("command.sync.fail.nothing")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.nothing")
             self._log_missing(plan.skipped)
-            raise _SyncRefused(message.to_plain_text())
+            raise refusal
         if plan.skipped:
             self._server.broadcast(self._tr("command.sync.skipped", count=len(plan.skipped)))
             self._log_missing(plan.skipped)
@@ -222,11 +216,15 @@ class SyncWorkflow:
 
     def _refuse_clash(self, clashing: list[tuple[str, str]]) -> "_SyncRefused":
         """Report the extra paths that are a file on one side and a directory on the other, and return what to raise."""
-        message = self._tr("command.sync.fail.clash", count=len(clashing))
-        self._server.broadcast(message)
+        refusal = self._announce("command.sync.fail.clash", count=len(clashing))
         for source_entry, target_entry in clashing:
             self._server.logger.warning(self._tr("command.sync.fail.clash_path", title=False, source=source_entry, target=target_entry))
-        return _SyncRefused(message.to_plain_text())
+        return refusal
+
+    def _announce(self, key: str, **kwargs: Any) -> "_SyncRefused":
+        """Broadcast why the sync is refused and return what to raise; the history keeps the text without the title."""
+        self._server.broadcast(self._tr(key, **kwargs))
+        return _SyncRefused(self._tr(key, title=False, **kwargs).to_plain_text())
 
     def _log_missing(self, missing: tuple[MissingPath, ...]) -> None:
         # They name paths, so console only.
@@ -343,15 +341,13 @@ class SyncWorkflow:
                 plan, lambda path: self._server.logger.warning(self._tr("command.sync.retained_kept", title=False, path=path)),
             )
         except SourceVanished as e:
-            message = self._tr("command.sync.fail.vanished")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.vanished")
             self._server.logger.warning(self._tr("command.sync.fail.vanished_path", title=False, path=e.path))
-            raise _SyncRefused(message.to_plain_text()) from e
+            raise refusal from e
         except TargetAppeared as e:
-            message = self._tr("command.sync.fail.target_appeared")
-            self._server.broadcast(message)
+            refusal = self._announce("command.sync.fail.target_appeared")
             self._server.logger.warning(self._tr("command.sync.fail.target_appeared_path", title=False, path=e.path))
-            raise _SyncRefused(message.to_plain_text()) from e
+            raise refusal from e
         except PathsClash as e:
             raise self._refuse_clash(e.pairs) from e
         duration = format_duration(time.time() - started)
