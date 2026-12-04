@@ -2,35 +2,7 @@
 
 ## Configuring the First Mirror Server
 
-In the default configuration file, the content under the initial `"!!mirror"` is the configuration file for your first mirror server. In the game, you can use commands starting with `!!mirror` to control this mirror server.
-
-It includes the following commands:
-
-`!!mirror` Displays command help
-
-`!!mirror help` Displays command help
-
-`!!mirror status` Gets the running status of the mirror server instance, with states such as unknown/stopped/stopping/starting/running/server stopped, MCDR still running
-
-`!!mirror start` Starts the mirror server instance
-
-`!!mirror stop` Stops the mirror server instance
-
-`!!mirror kill` Terminates the mirror server instance
-
-`!!mirror kill -f` or `!!mirror kill --force` Forcefully terminates the mirror server instance (terminal proxies)
-
-`!!mirror sync` Performs file synchronization
-
-`!!mirror confirm` Confirms the operation of a certain command
-
-`!!mirror reload` Hot reloads the configuration file for the corresponding mirror server
-
-`!!mirror input <command>` Sends a command through the subprocess proxy
-
-`!!mirror log` View the enabled/disabled status of console log output.
-
-`!!mirror log enable|disable|<count>` Enable or disable console log output, or output only the next `<count>` lines of console logs.
+In the default configuration file, the content under the initial `"!!mirror"` is the configuration file for your first mirror server. In the game, you can use commands starting with `!!mirror` to control this mirror server; see [README - Commands](../../README_en.md#commands) for all of them.
 
 **The following content will guide you through the configuration of this mirror server**
 
@@ -145,7 +117,7 @@ The plugin will run the `launch_command` startup command in the `root_path` dire
 
 When `proxy_type` is `linux`, the plugin creates a screen session; when it is `windows`, it creates a new command prompt; and when it is `subprocess`, it starts the mirror server as a child process inside MCDR. `terminal_name` is the title of the command prompt, the name of the screen, or the prefix used for subprocess log output.
 
-`proxy_type` generally does not need to be modified. When it is `null`, the plugin automatically selects `linux` or `windows` based on the operating system. When set to `subprocess`, the mirror server runs as an MCDR child process, and `console_log` controls whether its console logs are output by default. See [README-Configuring the Mirror Server Terminal through the Command Line](../README_en.md#terminal-configuration-for-starting-the-mirror-server-terminal-through-the-command-line) for details.
+`proxy_type` generally does not need to be modified. When it is `null`, the plugin automatically selects `linux` or `windows` based on the operating system. When set to `subprocess`, the mirror server runs as an MCDR child process, and `console_log` controls whether its console logs are output by default. See [Configuration reference - terminal](./configuration.md#terminal-starting-the-mirror-server-through-a-terminal) for details.
 
 > [!NOTE]
 > When using the `subprocess` proxy to start another MCDR instance, set `advanced_console: false` in the mirror server MCDR's `config.yml` (MCDR defaults to `true`); otherwise the forwarded log gets prompts and blank lines on Linux, and the mirror's log gets an error on Windows.
@@ -153,7 +125,7 @@ When `proxy_type` is `linux`, the plugin creates a screen session; when it is `w
 Similarly, after the configuration is completed, you need to set `enable` to `true` to truly enable terminal control.
 
 > [!IMPORTANT]
-> The plugin tracks the mirror server processes it started itself. Start the mirror server with `!!mirror start`, and let `launch_command` run it in the foreground; do not detach it with `nohup ... &`, `start` or the like. A mirror server the plugin did not start, such as one started by hand, can be adopted with `!!mirror recover`. See [README - Mirror server status](../README_en.md#mirror-server-status) and [README - Adopting a mirror server](../README_en.md#adopting-a-mirror-server).
+> The plugin tracks the mirror server processes it started itself. Start the mirror server with `!!mirror start`, and let `launch_command` run it in the foreground; do not detach it with `nohup ... &`, `start` or the like. A mirror server the plugin did not start, such as one started by hand, can be adopted with `!!mirror recover`. See [Mirror server status and adoption](./process.md).
 
 Jump to [Save Synchronization](#save-synchronization) for the next step.
 
@@ -202,13 +174,13 @@ Each entry of `world` is a gitignore pattern, written as in PrimeBackup's `backu
 
 `retain_patterns` are files that are not synchronized, the mirror server's own copy kept. If the `carpet` mod is loaded, you can add `carpet.conf`. If the `Plusls-Carpet-Addition(PCA)` mod is loaded, you can add `pca.conf`. `ignore_patterns` are files that are not synchronized and are deleted in the mirror server; generally there is no need to change them.
 
-Files outside the worlds (such as mod settings in `config`) are not synchronized by default; add them to `extra_patterns` when needed, see [README - sync](../README_en.md#sync-configuration-file-related-to-file-synchronization). Do not add `server.properties`, or the mirror server's port is overwritten.
+Files outside the worlds (such as mod settings in `config`) are not synchronized by default; add them to `extra_patterns` when needed, see [File synchronization - extra_patterns](./sync.md#extra_patterns). Do not add `server.properties`, or the mirror server's port is overwritten.
 
 During synchronization, the plugin will also compare the hash values of the files. `concurrency` is the number of threads used by the plugin for comparison and synchronization. Generally, there is no need to change it. `missing` decides what happens to worlds or directories the sync config names that do not exist; for example, `target: refuse` refuses the sync when a target directory does not exist. Similarly, there is generally no need to change it.
 
 ### Command and Display Suggestions
 
-For detailed information on the command part, please refer to [Command Configuration](../README_en.md#command-command-configuration). We suggest you adjust the `auto_server_restart` option to `true` as needed. When this option is `true`, if the mirror server is `running` during synchronization, the synchronization will be performed after trying to automatically stop the mirror server, and the mirror server will be automatically restarted after the synchronization is completed. This can reduce the complexity of operations to some extent, but it may also cause the mirror server to be synchronized suddenly when there are still players playing in the mirror server. It does not apply while the mirror server is `server stopped, MCDR still running`: only with `auto_mcdr_stop` set to `true` is MCDR made to exit before the sync, and nothing is restarted afterwards.
+For detailed information on the command part, please refer to [Configuration reference - command](./configuration.md#command-command-configuration). We suggest you adjust the `auto_server_restart` option to `true` as needed. When this option is `true`, if the mirror server is `running` during synchronization, the synchronization will be performed after trying to automatically stop the mirror server, and the mirror server will be automatically restarted after the synchronization is completed. This can reduce the complexity of operations to some extent, but it may also cause the mirror server to be synchronized suddenly when there are still players playing in the mirror server. It does not apply while the mirror server is `server stopped, MCDR still running`: only with `auto_mcdr_stop` set to `true` is MCDR made to exit before the sync, and nothing is restarted afterwards.
 
 The `server_name` configuration item in the display part `display` is the name of the mirror server in the command feedback (i.e., the feedback information of the command) after executing the command. For example, you can customize it to `Mirror Server` `MyMirrorServer`, etc.
 
@@ -237,4 +209,4 @@ Control mirror server 2 through `!!mirror2`, and set the instance id of `!!mirro
 
 Later mirror servers inherit `root_path` from the first one, so every mirror server needs its own `root_path`.
 
-See [Multi-mirror Server Configuration File Example](../README_en.md#example-of-multi-mirror-server-configuration-file) for details.
+See [Example of multi-mirror configuration](./configuration.md#example-of-multi-mirror-configuration) for details.
