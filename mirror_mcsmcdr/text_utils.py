@@ -74,6 +74,8 @@ def stats_text(tr: Translator, stats: SyncStats) -> Optional[RTextBase]:
     deleted = [part(kind, count=count) for kind, count in (("files", stats.deleted_files), ("dirs", stats.deleted_dirs)) if count]
     if deleted:
         parts.append(part("deleted", items=RTextBase.join(part("and"), deleted)))
+    if stats.skipped:
+        parts.append(part("skipped", count=stats.skipped))
     return RTextBase.join(part("separator"), parts) if parts else None
 
 

@@ -290,6 +290,7 @@ mirror_mcsmcdr:
         deleted: "deleted {items}"
         files: "§b{count}§f file(s)"
         dirs: "§b{count}§f directory(ies)"
+        skipped: "skipped §b{count}§f missing path(s) or pattern(s)"
         and: " and "
         separator: ", "
       identical: §aNo changes detected
