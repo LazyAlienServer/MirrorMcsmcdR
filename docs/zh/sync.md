@@ -73,6 +73,7 @@ mcdr_root (./)
 **target** `str | list`
 - 目标服务端目录，只有一个目录时可只写字符串，多个目录需为列表。插件为每个目标目录都同步一份源目录的文件。
 - 留空时由 [`root_path`](./configuration.md#root_path-与-is_mcdr) 推导：`is_mcdr` 为 `true` 时，是 `root_path` 下镜像服 MCDR 的 `working_directory`（无法读取镜像服的 `config.yml` 时拒绝同步）；`is_mcdr` 为 `false` 时，就是 `root_path`。默认配置下为 `./Mirror/server`。
+- 源服务端与目标中要同步的路径相同或互相包含，或者两个目标中要同步的路径相同或互相包含时，插件在停止镜像服前拒绝同步。目标目录本身可以互相包含，只要要同步的路径不重叠。
 
 ### missing
 
@@ -84,7 +85,7 @@ mcdr_root (./)
 
 | 项 | 情况 | 可选值 | 默认值 |
 |---|---|---|---|
-| `source_world` | `world` 中的一条规则在源服务端没有选中任何目录 | `refuse`；`skip`：目标中同名的世界保持原样 | `refuse` |
+| `source_world` | `world` 中的一条规则在源服务端没有选中任何目录（只匹配到文件时也算，文件请写入 `extra_patterns`） | `refuse`；`skip`：目标中同名的世界保持原样 | `refuse` |
 | `target` | 目标目录不存在 | `refuse`；`skip`；`create`：只创建最后一级目录，不会创建嵌套目录，上级目录也不存在时拒绝同步 | `refuse` |
 | `target_world` | 目标目录存在，但其中没有要同步的世界 | `create`；`refuse` | `create` |
 | `extra_pattern` | `extra_patterns` 中的一条规则没有匹配到任何内容 | `skip`；`refuse` | `skip` |

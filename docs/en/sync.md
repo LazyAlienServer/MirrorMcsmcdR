@@ -73,6 +73,7 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 **target** `str | list`
 - The target server directory: a string for one directory, a list for several. The plugin synchronizes a copy of the source files into each target directory.
 - When empty, it is derived from [`root_path`](./configuration.md#root_path-and-is_mcdr): with `is_mcdr` set to `true`, the mirror MCDR's `working_directory` under `root_path` (if the mirror's `config.yml` cannot be read, the sync is refused); with `is_mcdr` set to `false`, `root_path` itself. With the default config it is `./Mirror/server`.
+- When a path to synchronize in the source server and one in a target are the same or one is inside the other, or the same holds for the paths to synchronize in two targets, the plugin refuses the sync before stopping the mirror. Target directories themselves may be nested, as long as the paths to synchronize do not overlap.
 
 ### missing
 
@@ -84,7 +85,7 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 
 | Key | When | Values | Default |
 |---|---|---|---|
-| `source_world` | A `world` pattern selects no directory in the source server | `refuse`; `skip`: the target's world of that name stays as it is | `refuse` |
+| `source_world` | A `world` pattern selects no directory in the source server (also when it matches only files; put files in `extra_patterns`) | `refuse`; `skip`: the target's world of that name stays as it is | `refuse` |
 | `target` | A target directory does not exist | `refuse`; `skip`; `create`: makes the last component only, never nested directories, and refuses when its parent does not exist either | `refuse` |
 | `target_world` | A target directory exists but lacks a world to sync | `create`; `refuse` | `create` |
 | `extra_pattern` | An `extra_patterns` pattern matches nothing | `skip`; `refuse` | `skip` |
