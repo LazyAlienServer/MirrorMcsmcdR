@@ -13,7 +13,7 @@ from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
-from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, status_key
+from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, stats_text, status_key
 from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, Reviewed, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
@@ -907,10 +907,13 @@ class MirrorManager:
         source.reply(page.get_rtext())
 
     def _get_history_rtext(self, record: SyncRecord) -> RTextBase:
-        text = self._get_outcome_rtext(record)
-        if record.backup_id is None:
-            return text
-        return RTextList(text, self.rtr("command.history.record.backup", title=False, backup_id=record.backup_id))
+        text = RTextList(self._get_outcome_rtext(record))
+        stats = stats_text(self.rtr, record.stats)
+        if stats is not None:
+            text.append(self.rtr("command.history.record.stats", title=False, stats=stats))
+        if record.backup_id is not None:
+            text.append(self.rtr("command.history.record.backup", title=False, backup_id=record.backup_id))
+        return text
 
     def _get_outcome_rtext(self, record: SyncRecord) -> RTextBase:
         if record.status == SyncStatus.SUCCESS:
@@ -920,7 +923,6 @@ class MirrorManager:
                 time=record.time,
                 operator=record.operator,
                 duration=record.duration,
-                change_file_count=record.stats.copied,
             )
         if record.status == SyncStatus.IDENTICAL:
             return self.rtr(

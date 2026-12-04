@@ -18,13 +18,15 @@ class SyncStats:
     """What a sync that ran to the end did."""
 
     copied: int = 0
+    deleted_files: int = 0
+    deleted_dirs: int = 0
     # Only a count: the skipped paths go to the console only.
     skipped: int = 0
 
     @property
     def changed(self) -> bool:
         """Whether the sync changed any target."""
-        return self.copied != 0
+        return self.copied != 0 or self.deleted_files != 0 or self.deleted_dirs != 0
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SyncStats":

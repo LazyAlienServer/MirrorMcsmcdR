@@ -2,7 +2,7 @@ import os
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 import xxhash
@@ -237,14 +237,14 @@ class ClassicWorldSynchronizer:
 
         :param on_kept: Called with each target directory that a source file does not replace, because it holds
             retained content.
-        :return: What was copied; the skipped paths of the plan are left to the caller.
+        :return: What was copied and deleted; the skipped paths of the plan are left to the caller.
         :raises SourceVanished, PathsClash, TargetAppeared: See :meth:`revalidate`.
         """
         self.revalidate(plan)
-        copied = 0
+        copied = deleted_files = deleted_dirs = 0
         worlds = set(plan.selection.worlds)
         for target_path in plan.targets:
-            copies: list[tuple[str, str]] = []
+            run = _TargetRun(on_kept)
             for path in plan.selection.paths:
                 # Copying an earlier target takes a while.
                 self._check_source(plan, path, worlds)
@@ -254,22 +254,24 @@ class ClassicWorldSynchronizer:
                 # Retained and ignored paths need no parent; a world's parent is the target itself.
                 if path not in worlds and not self._left_alone(path, target_rel):
                     os.makedirs(target_dir, exist_ok=True)
-                self._sync_entry(plan.source, target_path, path, target_rel, copies, on_kept)
+                self._sync_entry(plan.source, target_path, path, target_rel, run)
             with ThreadPoolExecutor(max_workers=self.concurrency) as executor:
                 changed = executor.map(
-                    self._copy_if_changed, [_join(plan.source, path) for path, _ in copies], [_join(target_path, path) for _, path in copies],
+                    self._copy_if_changed,
+                    [_join(plan.source, path) for path, _ in run.copies],
+                    [_join(target_path, path) for _, path in run.copies],
                 )
                 copied += sum(changed)
+            deleted_files += run.deleted_files
+            deleted_dirs += run.deleted_dirs
 
-        return SyncStats(copied=copied)
+        return SyncStats(copied=copied, deleted_files=deleted_files, deleted_dirs=deleted_dirs)
 
     def _left_alone(self, path: str, target_path: str) -> bool:
         """Whether the patterns retain or ignore the entry, by its source path or by its name in the target."""
         return any(self.paths.retained(p) or self.paths.ignored(p) for p in (path, target_path))
 
-    def _sync_entry(
-        self, source: str, target: str, path: str, target_path: str, copies: list[tuple[str, str]], on_kept: Callable[[str], None],
-    ) -> None:
+    def _sync_entry(self, source: str, target: str, path: str, target_path: str, run: "_TargetRun") -> None:
         """
         Make ``path`` in ``target`` what it is in ``source``, except for what the patterns leave alone.
 
@@ -277,34 +279,35 @@ class ClassicWorldSynchronizer:
         the file system ignores case. An entry is retained or ignored if either name matches, as in PrimeBackup, and
         retained wins over ignored.
         Directories are created and paths only the target has are deleted immediately.
-        The files to compare and copy are collected into ``copies`` as (source path, target path), so that they can be
+        The files to compare and copy are collected into ``run`` as (source path, target path), so that they can be
         copied in parallel. A target directory holding retained content is not replaced by a source file, as retained
-        content wins in PrimeBackup; it is reported to ``on_kept``.
+        content wins in PrimeBackup; it is reported to ``run``.
         """
         if self.paths.retained(path) or self.paths.retained(target_path):
             return
         if self.paths.ignored(path) or self.paths.ignored(target_path):
-            self._remove(target, target_path)
+            self._remove(target, target_path, run)
             return
         src, dst = _join(source, path), _join(target, target_path)
         if not os.path.isdir(src):
             if os.path.isdir(dst) and not os.path.islink(dst):
                 if self._holds_retained(target, target_path):
-                    on_kept(dst)
+                    run.on_kept(dst)
                     return
-                self._remove(target, target_path)
-            copies.append((path, target_path))
+                self._remove(target, target_path, run)
+            run.copies.append((path, target_path))
             return
         if os.path.lexists(dst) and not os.path.isdir(dst):
             os.remove(dst)
+            run.deleted_files += 1
         os.makedirs(dst, exist_ok=True)
         names = os.listdir(src)
         found = os.listdir(dst)
         actual = _target_names(dst, names, found)
         for name in set(found).difference(names, actual.values()):
-            self._remove(target, f"{target_path}/{name}")
+            self._remove(target, f"{target_path}/{name}", run)
         for name in names:
-            self._sync_entry(source, target, f"{path}/{name}", f"{target_path}/{actual.get(name, name)}", copies, on_kept)
+            self._sync_entry(source, target, f"{path}/{name}", f"{target_path}/{actual.get(name, name)}", run)
 
     def _holds_retained(self, root: str, path: str) -> bool:
         """Whether the directory ``path`` in ``root`` holds a retained entry at any depth; links are not followed."""
@@ -317,18 +320,30 @@ class ClassicWorldSynchronizer:
                 return True
         return False
 
-    def _remove(self, root: str, path: str) -> None:
+    def _remove(self, root: str, path: str, run: "_TargetRun") -> None:
         """Delete ``path`` in ``root``, except retained paths; a directory that still holds one is kept."""
         if self.paths.retained(path):
             return
         full_path = _join(root, path)
         if os.path.isdir(full_path) and not os.path.islink(full_path):
             for name in os.listdir(full_path):
-                self._remove(root, f"{path}/{name}")
+                self._remove(root, f"{path}/{name}", run)
             if not os.listdir(full_path):
                 os.rmdir(full_path)
+                run.deleted_dirs += 1
         elif os.path.lexists(full_path):
             os.remove(full_path)
+            run.deleted_files += 1
+
+
+@dataclass
+class _TargetRun:
+    """What a sync collects while it walks one target."""
+
+    on_kept: Callable[[str], None]
+    copies: list[tuple[str, str]] = field(default_factory=list)
+    deleted_files: int = 0
+    deleted_dirs: int = 0
 
 
 def _join(root: str, path: str) -> str:

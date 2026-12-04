@@ -1,8 +1,9 @@
-from typing import Any, Protocol
+from typing import Any, Optional, Protocol
 
 from mcdreforged.api.all import RTextBase, RTextList, ServerInterface, RAction
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE, TITLE
 from mirror_mcsmcdr.server import Action, ActionResult, StatusSnapshot
+from mirror_mcsmcdr.sync.history import SyncStats
 
 
 class Translator(Protocol):
@@ -58,6 +59,22 @@ def refusal_lines(tr: Translator, command: str, snapshot: StatusSnapshot) -> lis
     if not snapshot.anomalies and snapshot.state.value in _HINTS.get(command, ()):
         lines.append(tr(f"command.{command}.hint.{snapshot.state.value}", title=False))
     return lines
+
+
+def stats_text(tr: Translator, stats: SyncStats) -> Optional[RTextBase]:
+    """What a sync did, leaving out the counts that are 0; None if all are."""
+
+    def part(key: str, **kwargs: Any) -> RTextBase:
+        # Kept as translations, so each recipient reads them in its own language.
+        return tr(f"command.sync.stats.{key}", title=False, **kwargs)
+
+    parts = []
+    if stats.copied:
+        parts.append(part("copied", count=stats.copied))
+    deleted = [part(kind, count=count) for kind, count in (("files", stats.deleted_files), ("dirs", stats.deleted_dirs)) if count]
+    if deleted:
+        parts.append(part("deleted", items=RTextBase.join(part("and"), deleted)))
+    return RTextBase.join(part("separator"), parts) if parts else None
 
 
 def rejection_lines(tr: Translator, command: str, result: ActionResult) -> list[RTextBase]:

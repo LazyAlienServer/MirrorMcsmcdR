@@ -285,7 +285,14 @@ mirror_mcsmcdr:
         target_parent: "目标目录的上级目录不存在，无法创建：{path}"
         target_not_directory: "目标不是目录：{path}"
         target_world: "目标中没有这个世界：{path}"
-      completed: §a同步完成！§f用时 §b{time}s §7/ §f更新了 §b{changed_files_count} §f个文件
+      completed: §a同步完成！§f用时 §b{time}s §7/ §f{stats}
+      stats:
+        copied: "复制 §b{count} §f个文件"
+        deleted: "删除 {items}"
+        files: "§b{count} §f个文件"
+        dirs: "§b{count} §f个目录"
+        and: "、"
+        separator: "，"
       identical: §a文件完全相同，无需同步
       error: "§c同步时发生错误，请前往终端查看错误信息"
       backup:
@@ -330,7 +337,8 @@ mirror_mcsmcdr:
     
     history:
       record:
-        success: "§e[{time}] §b{operator} §a成功 §7| §f变化文件：§b{change_file_count} §f个 耗时：§b{duration}s"
+        success: "§e[{time}] §b{operator} §a成功 §7| §f耗时：§b{duration}s"
+        stats: " §7| §f{stats}"
         identical: "§e[{time}] §b{operator} §a无变化 §7| §f耗时：§b{duration}s"
         failed: "§e[{time}] §b{operator} §c失败 §7| §f异常：§4{exception}"
         backup: " §7| §f备份：§b#{backup_id}"

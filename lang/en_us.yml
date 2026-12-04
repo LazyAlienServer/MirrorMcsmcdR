@@ -284,7 +284,14 @@ mirror_mcsmcdr:
         target_parent: "Target directory cannot be created, as its parent does not exist: {path}"
         target_not_directory: "Target is not a directory: {path}"
         target_world: "Target has no such world: {path}"
-      completed: "§aSync completed! §fTime: §b{time}s §7/ §b{changed_files_count} §ffiles updated"
+      completed: "§aSync completed! §fTime: §b{time}s §7/ §f{stats}"
+      stats:
+        copied: "copied §b{count}§f file(s)"
+        deleted: "deleted {items}"
+        files: "§b{count}§f file(s)"
+        dirs: "§b{count}§f directory(ies)"
+        and: " and "
+        separator: ", "
       identical: §aNo changes detected
       error: "§cAn error occurred while syncing, please check the console for details"
       backup:
@@ -329,7 +336,8 @@ mirror_mcsmcdr:
     
     history:
       record:
-        success: "§e[{time}] §b{operator} §aSuccess §7| §fChanged files: §b{change_file_count} §fTime taken: §b{duration}s"
+        success: "§e[{time}] §b{operator} §aSuccess §7| §fTime taken: §b{duration}s"
+        stats: " §7| §f{stats}"
         identical: "§e[{time}] §b{operator} §aNo changes §7| §fTime taken: §b{duration}s"
         failed: "§e[{time}] §b{operator} §cFailed §7| §fException: §4{exception}"
         backup: " §7| §fBackup: §b#{backup_id}"

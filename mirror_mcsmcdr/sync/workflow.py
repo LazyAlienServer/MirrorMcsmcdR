@@ -14,7 +14,7 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.sync.backup import BackupError, BackupFailed, BackupUnavailable, MirrorBackup
 from mirror_mcsmcdr.sync.synchronizer import MissingPath, PathsClash, SourceVanished, SyncPlan, TargetAppeared
-from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, status_key
+from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, stats_text, status_key
 from mirror_mcsmcdr.server import Action, ScreenError, ServerState, StatusSnapshot, WaitEnd
 
 
@@ -358,7 +358,7 @@ class SyncWorkflow:
         stats = replace(stats, skipped=len(plan.skipped))
 
         if stats.changed:
-            self._server.broadcast(self._tr("command.sync.completed", time=duration, changed_files_count=stats.copied))
+            self._server.broadcast(self._tr("command.sync.completed", time=duration, stats=stats_text(self._tr, stats) or ""))
         else:
             self._server.broadcast(self._tr("command.sync.identical"))
         return SyncRecord(
