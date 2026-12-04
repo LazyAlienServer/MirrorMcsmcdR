@@ -251,6 +251,8 @@ mirror_mcsmcdr:
         target: "§cSync cancelled: cannot read the mirror's MCDR config to tell the sync target. Check the mirror's config.yml, or set §7'sync.target'§c. See the console for details"
         overlap: "§cSync cancelled: a path to sync of the source server and one of §b{server_name}§c are the same, or one is inside the other. See the console for details"
         overlap_path: "Source path and target path overlap: {source} -> {target}"
+        target_overlap: "§cSync cancelled: the target paths are nested. See the console for details"
+        target_overlap_path: "Target paths overlap: {a} -> {b}"
         missing: "§cSync cancelled: §b{count}§c path(s) or pattern(s) in the sync config are missing or unusable. See the console for details"
         nothing: "§cSync cancelled: everything to sync was skipped as missing, nothing is left to copy. See the console for details"
         source_unreadable: "§cSync cancelled: §b{count}§c directory(ies) to sync on the source server cannot be read. See the console for details"

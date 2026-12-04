@@ -198,6 +198,13 @@ class SyncWorkflow:
             for source_world, target_world in overlapping:
                 self._server.logger.warning(self._tr("command.sync.fail.overlap_path", title=False, source=source_world, target=target_world))
             raise _SyncRefused(message.to_plain_text())
+        nested = runtime.world_sync.nested_targets(plan.targets, plan.selection.paths)
+        if nested:
+            message = self._tr("command.sync.fail.target_overlap")
+            self._server.broadcast(message)
+            for first, second in nested:
+                self._server.logger.warning(self._tr("command.sync.fail.target_overlap_path", title=False, a=first, b=second))
+            raise _SyncRefused(message.to_plain_text())
         clashing = runtime.world_sync.clashing(plan.source, plan.targets, plan.selection.extras)
         if clashing:
             message = self._tr("command.sync.fail.clash", count=len(clashing))

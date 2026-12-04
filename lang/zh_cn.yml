@@ -252,6 +252,8 @@ mirror_mcsmcdr:
         target: "§c同步已取消，无法读取镜像服的 MCDR 配置文件，不能确定同步目标。请检查镜像服的 config.yml，或填写 §7'sync.target'§c。详情见控制台"
         overlap: "§c同步已取消，源服务器要同步的路径与 §b{server_name} §c的对应路径是同一个，或者一个在另一个里面。详情见控制台"
         overlap_path: "源路径与目标路径重叠：{source} -> {target}"
+        target_overlap: "§c同步已取消，目标路径存在嵌套。详情见控制台"
+        target_overlap_path: "目标路径重叠：{a} -> {b}"
         missing: "§c同步已取消，同步设置中有 §b{count} §c个路径或规则不存在或不可用。详情见控制台"
         nothing: "§c同步已取消，要同步的内容都因不存在而被跳过，没有可复制的内容。详情见控制台"
         source_unreadable: "§c同步已取消，源服务器有 §b{count} §c个要同步的目录无法读取。详情见控制台"

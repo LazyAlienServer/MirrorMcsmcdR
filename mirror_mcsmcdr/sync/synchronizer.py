@@ -98,7 +98,11 @@ class ClassicWorldSynchronizer:
         targets: list[str] = []
         created: list[str] = []
         for target in (os.path.normpath(path) for path in target_paths):
+            # Each is judged on its own; only one that is really the same directory as another, e.g. through a link,
+            # is synced once.
             if os.path.isdir(target):
+                if any(_same_directory(target, other) for other in targets if other not in created):
+                    continue
                 targets.append(target)
                 if self.missing.target_world == "refuse":
                     for world in selection.worlds:
@@ -107,6 +111,8 @@ class ClassicWorldSynchronizer:
             elif os.path.lexists(target):
                 refused.append(MissingPath("target_not_directory", {"path": target}))
             elif self.missing.target == "create":
+                if any(os.path.normcase(os.path.abspath(target)) == os.path.normcase(os.path.abspath(other)) for other in created):
+                    continue
                 # Create only the last component, so that a mistyped path does not create a whole tree.
                 if os.path.isdir(os.path.dirname(os.path.abspath(target))):
                     targets.append(target)
@@ -126,6 +132,20 @@ class ClassicWorldSynchronizer:
         sources = [_join(source, path) for path in paths]
         targets = [_join(target, path) for target in target_paths for path in paths]
         return [(source_path, target_path) for source_path in sources for target_path in targets if _overlap(source_path, target_path)]
+
+    def nested_targets(self, target_paths: Sequence[str], paths: Sequence[str]) -> list[tuple[str, str]]:
+        """
+        Return the pairs of selected paths in two targets that are the same, or one inside the other.
+
+        Syncing one target would then delete or overwrite what the sync copies into the other.
+        """
+        found = []
+        for index, first in enumerate(target_paths):
+            for second in target_paths[index + 1:]:
+                found += [
+                    (_join(first, a), _join(second, b)) for a in paths for b in paths if _overlap(_join(first, a), _join(second, b))
+                ]
+        return found
 
     def clashing(self, source: str, target_paths: Sequence[str], extras: Sequence[str]) -> list[tuple[str, str]]:
         """
@@ -285,6 +305,13 @@ def _target_names(directory: str, names: Sequence[str], found: Sequence[str]) ->
             except OSError:
                 continue
     return actual
+
+
+def _same_directory(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def _overlap(a: str, b: str) -> bool:
