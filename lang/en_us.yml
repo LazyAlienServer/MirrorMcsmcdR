@@ -31,6 +31,7 @@ mirror_mcsmcdr:
       fail.stopping: §cCannot reload config §7({prefix})§c while §b{server_name}§c is stopping. Wait for it, or run §7{prefix} kill§c first
       advanced_console: "§eThe mirror MCDR has §7advanced_console§e turned on, which does not suit the §7subprocess§e proxy: on Linux it writes extra prompts and blank lines, and on Windows it logs an error in the mirror's log. Set it to §7false§e in the mirror MCDR's config file; see the console for details"
       advanced_console_path: "The mirror MCDR's config file: {path}"
+      terminal_unused: "§b{prefix}§f: both §7'mcsm'§f and §7'terminal'§f are enabled; only MCSM is used, §7'terminal'§f has no effect"
     permission_denied: §b{server_name}§c Permission denied
     console_only: §b{server_name}§c Console-only command
     mcsm_disabled: §cMCSM-API is disabled
@@ -63,6 +64,7 @@ mirror_mcsmcdr:
       title: "§eInterface Status"
       enabled: "§aEnabled"
       disabled: "§7Disabled"
+      unused: "§7Enabled, but unused while MCSM is enabled"
       error: "§cConfig error"
 
     confirm:

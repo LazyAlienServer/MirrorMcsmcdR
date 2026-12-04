@@ -217,6 +217,8 @@ class MirrorManager:
             if advanced_console is not None:
                 self.server.broadcast(self.rtr("manager.reload.advanced_console"))
                 self.server.logger.warning(self.rtr("manager.reload.advanced_console_path", title=False, path=advanced_console))
+        if config.mcsm.enable and config.terminal.enable:
+            self.server.logger.info(self.rtr("manager.reload.terminal_unused", title=False))
         if runtime.backup is not None:
             self._diagnose_backup(runtime, runtime.backup)
         return True
@@ -299,6 +301,8 @@ class MirrorManager:
         for name, proxy_config in (("mcsm", config.mcsm), ("terminal", config.terminal)):
             if name in misconfigured:
                 text = RText(name, RColor.red).h(rtr("command.proxy.error", False))
+            elif name == "terminal" and proxy_config.enable and config.mcsm.enable:
+                text = RText(name, RColor.gray).h(rtr("command.proxy.unused", False))
             elif proxy_config.enable:
                 text = RText(name, RColor.green).h(rtr("command.proxy.enabled", False))
             else:
