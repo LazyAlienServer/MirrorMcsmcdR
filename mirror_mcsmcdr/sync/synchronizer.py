@@ -49,6 +49,14 @@ class SourceVanished(Exception):
         self.path = path
 
 
+class TargetAppeared(Exception):
+    """A target the plan creates already existed when it was to be created; it was not backed up."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self.path = path
+
+
 class ClassicWorldSynchronizer:
     """Copies the selected world and extra paths from a source directory into target directories."""
 
@@ -173,24 +181,47 @@ class ClassicWorldSynchronizer:
                         break
         return found
 
+    def revalidate(self, plan: SyncPlan) -> None:
+        """
+        Check again, right before anything is copied, what the plan settled before the mirror was stopped, and make
+        the targets it creates.
+
+        Only what would make the copy destroy data is checked; the mirror was stopped and may have been backed up since.
+
+        :raises SourceVanished: A selected source path is gone; copying would empty it in the target.
+        :raises TargetAppeared: A target to create exists already; nothing backed it up.
+        """
+        worlds = set(plan.selection.worlds)
+        for path in plan.selection.paths:
+            self._check_source(plan, path, worlds)
+        for target_path in plan.created:
+            try:
+                os.mkdir(target_path)
+            except FileExistsError as e:
+                raise TargetAppeared(target_path) from e
+
+    @staticmethod
+    def _check_source(plan: SyncPlan, path: str, worlds: set[str]) -> None:
+        source_path = _join(plan.source, path)
+        if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
+            raise SourceVanished(source_path)
+
     def sync(self, plan: SyncPlan) -> int:
         """
-        Copy the plan into every target.
+        Revalidate the plan, then copy it into every target.
 
         :return: How many files were copied.
         :raises SourceVanished: A selected source path is gone when it is to be copied.
+        :raises TargetAppeared: See :meth:`revalidate`.
         """
+        self.revalidate(plan)
         changed_files_count = 0
         worlds = set(plan.selection.worlds)
         for target_path in plan.targets:
-            if target_path in plan.created and not os.path.isdir(target_path):
-                os.mkdir(target_path)
-
             copies: list[tuple[str, str]] = []
             for path in plan.selection.paths:
-                source_path = _join(plan.source, path)
-                if not (os.path.isdir(source_path) if path in worlds else os.path.lexists(source_path)):
-                    raise SourceVanished(source_path)
+                # Copying an earlier target takes a while.
+                self._check_source(plan, path, worlds)
                 target_rel = target_spelling(target_path, path)
                 parent = target_rel.rpartition("/")[0]
                 target_dir = _join(target_path, parent) if parent else target_path

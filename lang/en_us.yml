@@ -259,6 +259,8 @@ mirror_mcsmcdr:
         source_unreadable_path: "Source directory cannot be read: {path} ({reason})"
         vanished: "§cSync stopped: a path to sync disappeared from the source server; §b{server_name}§c may hold an incomplete copy. See the console for details"
         vanished_path: "Source path disappeared before it was copied: {path}"
+        target_appeared: "§cSync cancelled: a target directory that may not be backed up appeared while the mirror was stopping. See the console for details"
+        target_appeared_path: "Target directory to create appeared while the mirror was stopping: {path}"
         clash: "§cSync cancelled: §b{count}§c path(s) of §7'sync.extra_patterns'§c are a file on one side and a directory on the other. See the console for details"
         clash_path: "Source path and target path differ in type: {source} -> {target}"
         unsupported: "§cOperation failed / §b{server_name}§c: the current config does not support querying the status; configure §7'mcsm'§c or §7'terminal'"

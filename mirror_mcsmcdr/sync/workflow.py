@@ -12,7 +12,7 @@ from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.sync.backup import BackupError, BackupFailed, BackupUnavailable, MirrorBackup
-from mirror_mcsmcdr.sync.synchronizer import MissingPath, SourceVanished, SyncPlan
+from mirror_mcsmcdr.sync.synchronizer import MissingPath, SourceVanished, SyncPlan, TargetAppeared
 from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, status_key
 from mirror_mcsmcdr.server import Action, ServerState, StatusSnapshot, WaitEnd
 
@@ -312,7 +312,7 @@ class SyncWorkflow:
         """
         Save the source world and copy it to the mirror.
 
-        :raises _SyncRefused: The mirror started meanwhile, or a source path vanished.
+        :raises _SyncRefused: The mirror started meanwhile, a source path vanished, or a target to create appeared.
         """
         self._server.broadcast(self._tr("command.sync.success"))
         started = time.time()
@@ -330,6 +330,11 @@ class SyncWorkflow:
             message = self._tr("command.sync.fail.vanished")
             self._server.broadcast(message)
             self._server.logger.warning(self._tr("command.sync.fail.vanished_path", title=False, path=e.path))
+            raise _SyncRefused(message.to_plain_text()) from e
+        except TargetAppeared as e:
+            message = self._tr("command.sync.fail.target_appeared")
+            self._server.broadcast(message)
+            self._server.logger.warning(self._tr("command.sync.fail.target_appeared_path", title=False, path=e.path))
             raise _SyncRefused(message.to_plain_text()) from e
         duration = format_duration(time.time() - started)
 
