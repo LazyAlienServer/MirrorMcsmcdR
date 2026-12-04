@@ -307,6 +307,7 @@ With `is_mcdr` set to `false`, the plugin looks for a Java process whose working
   - `linux` proxy: the whole screen session of the MCDR, its other windows included;
   - `windows` proxy: the outermost process in the console window of the MCDR, such as the `cmd.exe` of a double-clicked `start.bat`, or the `pwsh.exe` of a Windows Terminal tab. Window hosts such as Windows Terminal and Explorer are never adopted.
 - Nothing is adopted when there is no such terminal, for example when the MCDR is not in a screen, or has a console window to itself. Use `!!mirror recover` then;
+- Nothing is adopted when this MCDR runs in that terminal too (for example both MCDRs in different windows of one screen session), since closing the terminal would end this MCDR as well. Use `!!mirror recover` then;
 - Confirmation with `!!mirror confirm` is always asked, also with a PID. The plugin lists every process in the terminal; nothing is adopted if a process not listed has joined the terminal before the confirmation, so run it again;
 - An MCDR already adopted with `!!mirror recover` can be adopted again with `!!mirror recover -a` to take in its terminal;
 - Once adopted, every process in the terminal is in the record, and `kill -f` ends them all and closes the terminal, unrelated programs in other screen windows included. If programs are still running in other windows after the MCDR has exited, the status carries `MCDR process not found`; end them with `kill -f`. The same holds for programs in other windows of a screen session the plugin started itself;

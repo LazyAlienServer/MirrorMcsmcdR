@@ -303,6 +303,7 @@ terminal:
   - `linux`代理：MCDR所在的整个screen会话，包括其他窗口；
   - `windows`代理：MCDR所在控制台窗口中最外层的进程，例如双击`start.bat`时的`cmd.exe`、Windows Terminal标签页中的`pwsh.exe`。Windows Terminal、资源管理器等窗口宿主本身不会被接管。
 - 找不到这样的终端时不会接管，例如MCDR不在screen中，或MCDR独占一个控制台窗口。此时请使用`!!mirror recover`；
+- 本MCDR也在这个终端中运行时不会接管（例如两个MCDR在同一个screen会话的不同窗口中），因为关闭终端会同时结束本MCDR。此时请使用`!!mirror recover`；
 - 即使指定了PID，也需要`!!mirror confirm`确认。插件会列出终端中的所有进程，确认前终端中出现了未列出的进程时不会接管，请重新执行；
 - 已经用`!!mirror recover`接管了MCDR时，可以再执行`!!mirror recover -a`接管它所在的终端；
 - 接管后，终端中的所有进程都会加入记录，`kill -f`会结束它们并关闭终端，包括其他screen窗口中与镜像服无关的程序。MCDR退出后，其他窗口中仍有程序在运行时，状态会带有`未找到MCDR进程`，请使用`kill -f`结束它们。在插件自己启动的screen会话中另开窗口运行程序时也是如此；

@@ -1,3 +1,4 @@
+import os
 import time
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -38,6 +39,7 @@ class RecoverOutcome(Enum):
     GONE = "gone"
     NO_TERMINAL = "no_terminal"
     CHANGED = "changed"
+    HOST_INSIDE = "host_inside"
 
 
 @dataclass(frozen=True)
@@ -236,6 +238,9 @@ class ServerController:
                         return RecoverResult(RecoverOutcome.NO_TERMINAL, found, picked)
                     root, adoption = located
                 tree = [root, *root.children(recursive=True)]
+                # Closing that terminal would end this MCDR too.
+                if full and any(member.pid == os.getpid() for member in tree):
+                    return RecoverResult(RecoverOutcome.HOST_INSIDE, found, picked)
                 if not terminal.holds_port(tree):
                     return RecoverResult(RecoverOutcome.FOREIGN_LISTENER, found, picked)
                 identities = _identities(tree) if full else frozenset()

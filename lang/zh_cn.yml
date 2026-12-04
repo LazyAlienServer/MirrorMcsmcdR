@@ -137,6 +137,7 @@ mirror_mcsmcdr:
         gone: 进程已退出，未接管
         no_terminal: 没有找到它所在的终端（screen 会话，或与其他进程共用的控制台窗口），可使用 §7{prefix} recover §f只接管{server_type}
         changed: 确认后终端中出现了新的进程，未接管，请重新执行
+        host_inside: 本 MCDR 也在这个终端中运行，不能连同终端一起接管，请使用 §7{prefix} recover
         syncing: 正在同步，请等待同步完成
     state:
       unknown: 状态未知

@@ -136,6 +136,7 @@ mirror_mcsmcdr:
         gone: the process has exited; nothing was adopted
         no_terminal: no terminal it runs in was found (a screen session, or a console window shared with other processes); §7{prefix} recover§f adopts the {server_type} alone
         changed: new processes joined the terminal after the confirmation; nothing was adopted, please run it again
+        host_inside: this MCDR runs in that terminal too, so the terminal cannot be adopted; use §7{prefix} recover
         syncing: syncing; please wait until the sync has finished
     state:
       unknown: status unknown
