@@ -27,7 +27,7 @@
     enable: false
     # 用于启动镜像服务器的命令，在 root_path 下运行。
     launch_command: python -m mcdreforged
-    # 镜像服务器端口，所有代理都必须填写。
+    # 镜像服务器端口，所有终端代理（linux、windows、subprocess）都必须填写，只使用 MCSM 时不需要。
     port:
     # 终端标题、screen 名称或子进程日志前缀。
     terminal_name: Mirror

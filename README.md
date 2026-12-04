@@ -51,9 +51,11 @@
 - 镜像服MCDR用`--config`指定其他配置文件启动时，请填写`sync.target`，这种情况下不支持同步前备份，见[`root_path`](#root_path--is_mcdr-镜像服目录与类型)；
 - `command.permission.abort`和`command.action.abort`已删除，它们从未对应任何指令；
 - 同时启用`mcsm`和`terminal`时，现在只使用MCSM，`terminal`配置不再生效（只有subprocess代理提供的`log`、`input`也不可用）。这样做是为了避免`kill -f`和接管镜像服误操作本机上与MCSM实例无关的进程；
-- Windows上的`subprocess`代理改为按UTF-8读取镜像服的输出，以前按系统代码页读取。镜像服MCDR的输出是UTF-8，`log`中的中文不再乱码；普通服务端（`is_mcdr`为`false`）的输出不是UTF-8时，`log`中会出现乱码；
+- Windows上的`subprocess`代理改为按UTF-8读写镜像服的输入输出，以前按系统代码页。插件会为镜像服MCDR设置环境变量`PYTHONIOENCODING=utf-8`，使其输入输出都使用UTF-8，`log`和`input`中的中文不再乱码；普通服务端（`is_mcdr`为`false`）的编码由Java决定，输出不是UTF-8时，`log`中会出现乱码；
 - `sync.source`和`sync.target`可以留空，分别使用本MCDR的`working_directory`和由`root_path`推导出的目录。原有的值仍然有效；
+- 旧版本中显式书写`sync.target: []`时不同步任何内容；新版本中留空表示使用由`root_path`推导出的目录，同步会写入该目录。不希望某个镜像服条目进行同步时，请不要执行`sync`，或将其`command.permission.sync`设为高于最高权限等级`4`的值（如`5`），使任何人（包括控制台）都无法执行；
 - `sync.world`现在是[gitignore规则](#sync-文件同步相关的配置文件)。直接写目录名的含义不变，但区分大小写，Windows上也一样：以前写`World`也能同步`world`，现在要写成实际的名字，否则同步被拒绝。同步时，只存在于镜像服世界中的空目录现在也会被删除；
+- `sync.world`中名字含有`[`、`]`、`*`、`?`、`!`、`#`的世界，需要用`\`转义并写在YAML单引号中，例如`world: ['world\[1\]']`。`world/DIM-1`这样的子路径不再选中任何内容（`world`只选中第一层目录），请改用`sync.extra_patterns`；
 - `sync.ignore_files`已删除，改为`sync.ignore_patterns`和`sync.retain_patterns`，旧的值不会迁移，请**手动修改**。以前`ignore_files`中的文件（如`carpet.conf`、`pca.conf`）会保留镜像服中原有的那份，对应现在的`retain_patterns`；`session.lock`默认在`ignore_patterns`中，镜像服中的会被删除；
 - `sync.ignore_inexistent_target_path`已删除，改为[`sync.missing`](#sync-文件同步相关的配置文件)，旧的值不会迁移。旧的`true`对应`missing.target: create`（现在只创建最后一级目录）；旧的`false`会跳过不存在的目标目录，对应`missing.target: skip`，而新的默认值`refuse`会拒绝同步。
 
@@ -201,7 +203,7 @@ terminal:
 >   - Linux `cd "{root_path}"&&screen -dmS {terminal_name}&&screen -x -S {terminal_name} -p 0 -X stuff "{launch_command}&&exit\n"`
 >   - Windows `cd /d "{root_path}"&&start cmd.exe /S /C "title {terminal_name}&&{launch_command}"`
 
-其中，`linux`代理通过screen控制镜像服；`windows`代理的`stop`会向监听镜像服端口的进程所在的命令提示符窗口输入停止命令，`kill`会强制终止该进程；`subprocess`代理通过子进程标准输入输出进行控制。所有代理都需要正确配置`port`。MCSM仍可作为替代控制方式。
+其中，`linux`代理通过screen控制镜像服；`windows`代理的`stop`会向监听镜像服端口的进程所在的命令提示符窗口输入停止命令，`kill`会强制终止该进程；`subprocess`代理通过子进程标准输入输出进行控制。所有终端代理（`linux`、`windows`、`subprocess`）都需要正确配置`port`。MCSM仍可作为替代控制方式。
 
 > [!WARNING]
 > Windows代理下的 stop 命令为实验性功能，请自行承担使用风险。
@@ -213,7 +215,7 @@ terminal:
 - 需要执行的启动命令，若简单的启动命令无法满足需求，你可以创建一个`.bat`（或`.sh`）文件，并将启动命令写在该文件中，然后执行该文件。Linux代理下命令过长（约700字节以上）时会被拒绝，同样请改用脚本文件。
 
 **port** `int`
-- 镜像服运行的端口，所有代理都必须配置。插件通过此端口检查镜像服状态；Linux/Windows代理还通过它控制进程。未配置时终端代理不可用，帮助信息中的`terminal`会显示为配置错误。
+- 镜像服运行的端口，所有终端代理都必须配置，只使用MCSM时不需要。插件通过此端口检查镜像服状态；Linux/Windows代理还通过它控制进程。未配置时终端代理不可用，帮助信息中的`terminal`会显示为配置错误。
 
 **terminal_name** `str`
 - 新命令行终端的标题、新screen的名称，或subprocess代理日志输出使用的前缀。作为screen名称时不能超过64字节，也不能包含控制字符。
@@ -308,6 +310,7 @@ terminal:
 - 已经用`!!mirror recover`接管了MCDR时，可以再执行`!!mirror recover -a`接管它所在的终端；
 - 接管后，终端中的所有进程都会加入记录，`kill -f`会结束它们并关闭终端，包括其他screen窗口中与镜像服无关的程序。MCDR退出后，其他窗口中仍有程序在运行时，状态会带有`未找到MCDR进程`，请使用`kill -f`结束它们。在插件自己启动的screen会话中另开窗口运行程序时也是如此；
 - 镜像服退出后终端中只剩shell时，状态为`已停止`。`stop`或`kill`等到镜像服停止后，插件会关闭终端；在镜像服自己的控制台中停止时，终端会保留到下一次`start`，插件在启动新的镜像服之前关闭它；
+- 在整个接管的终端中，请从窗口最外层的shell启动镜像服，不要在嵌套的shell中启动（例如在shell中再执行`bash`后启动）。在嵌套的shell中启动时，镜像服退出后状态会带有`未找到MCDR进程`，插件也不会自动关闭终端，请使用`kill -f`结束；
 - 插件加载时的自动接管只接管MCDR，不会连同终端一起接管。
 
 插件加载时也会查找一次，并按[`auto_recover`](#terminal-通过命令行启动镜像服终端的配置)自动接管或只提示。
@@ -366,10 +369,19 @@ mcdr_root (./)
 - 选中的目录与世界一样整体同步，其中的内容不再单独匹配；选中的文件在内容不同时覆盖。只存在于目标中的路径保持原样。目标中缺少的上级目录会自动创建。
 - 同一个路径在源服务端是文件、在目标中是目录（或者反过来）时，同步在停止镜像服之前被拒绝。
 - 留空时，插件不会遍历世界以外的内容。
+- 启用同步前备份时，每次同步都会在要求确认之前，在MCDR的任务线程中遍历源服务端中世界以外的内容。请让`extra_patterns`选中的内容尽量少：遍历超过10秒时，MCDR的看门狗只会输出警告并替换任务执行器。
 - 一条规则没有匹配到任何内容时，按`missing.extra_pattern`处理。
 
 > [!WARNING]
 > 不要用`extra_patterns`选中`server.properties`：镜像服的端口等设置会被主服的覆盖。
+
+> [!WARNING]
+> 插件会跟随符号链接和Windows目录联接（junction），不做特殊处理：
+> - 目标中被同步的路径里有链接时，插件会删除链接指向的位置中源服务端没有的文件，并把源服务端的文件写入其中。例如同一个`datapacks`目录链接到了多个服务端时，同步会改动这个共享目录；
+> - Python 3.12以下版本中，只存在于目标中的目录联接，其指向的内容可能被清空；
+> - 源服务端中的链接同样会被跟随，插件只读取其指向的内容。
+>
+> 请不要在被同步的路径中放置链接；确实需要时，将这些路径写入`retain_patterns`，同步就不会改动它们。
 
 **source** `str`
 - 源服务端目录。留空时使用本MCDR的[工作目录](https://mcdreforged.readthedocs.io/zh-cn/latest/configuration.html#working-directory)（`working_directory`，默认为`server`，每次同步时读取，本MCDR重载配置后也随之变化），通常无需填写。文件由`source/world` 同步至==> `target/world`
@@ -552,7 +564,7 @@ action:
 ### start / stop配置
 **timeout** `int`
 - 启动(停止)指令发出后, 镜像服最多需要多少秒完成启动(停止)。在此期间状态显示为`正在启动`(`正在停止`), 超过此时间后插件将重新只根据端口、进程等实际情况判断状态。镜像服启动较慢时请调大`start.timeout`
-- 镜像服`正在启动`或`正在停止`时无法重载配置文件, 可等待启动(停止)完成, 或先执行`!!mirror kill`
+- 执行`start`、`stop`后，插件报告结果（`已启动`或`启动未完成`、`已停止`或`停止未完成`）之前无法重载配置文件，最多持续对应的`timeout`秒；MCSManager面板显示实例正在启动或正在停止时同样无法重载。可等待结果，或先执行`!!mirror kill`
 - 启用MCSM时状态由MCSM提供，此选项不影响状态显示。面板报告实例运行中时，插件即广播`已启动`，此时服务端可能仍在加载世界
 - 同步自动停服(`auto_server_restart`、`auto_mcdr_stop`)后, 最多等待`stop.timeout`秒, 超时则输出`自动关闭失败`及镜像服当前状态, 并向执行者说明仍在等待什么
 - 每次启动(包括`!!mirror start`、同步后的重启和`服务端已停止, MCDR仍在运行`时的启动)后, 插件会在后台等待镜像服进入`正在运行`, 然后广播`已启动`。如果在此之前镜像服变为`已停止`、`状态未知`或出现异常, 或超过`start.timeout`秒仍未进入`正在运行`, 则广播`启动未完成`及当前状态, 并向执行者说明详情。使用MCSManager时, 面板报告的`已停止`和`状态未知`(实例忙碌)可能只是暂时的, 插件会继续等待到超时; 同步自动停服时, 面板报告的`状态未知`同样会继续等待

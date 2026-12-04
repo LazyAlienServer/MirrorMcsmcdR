@@ -51,9 +51,11 @@ After upgrading, check the configuration file:
 - When the mirror's MCDR is started with another config file through `--config`, set `sync.target`; the pre-sync backup is not supported then, see [`root_path`](#root_path--is_mcdr-mirror-server-directory-and-kind);
 - `command.permission.abort` and `command.action.abort` are removed; no command ever used them;
 - With both `mcsm` and `terminal` enabled, only MCSM is used now and the `terminal` section has no effect (`log` and `input`, which only the subprocess proxy offers, are unavailable as well). This keeps `kill -f` and adopting a mirror server from acting on local processes that have nothing to do with the MCSM instance;
-- On Windows the `subprocess` proxy now reads the mirror server's output as UTF-8 instead of the system code page. The mirror's MCDR writes UTF-8, so `log` shows non-ASCII text correctly now; a plain server (`is_mcdr` set to `false`) whose output is not UTF-8 shows garbled text in `log`;
+- On Windows the `subprocess` proxy now reads and writes the mirror server's input and output as UTF-8 instead of the system code page. The plugin sets the environment variable `PYTHONIOENCODING=utf-8` for the mirror's MCDR, so its input and output are UTF-8 and `log` and `input` show non-ASCII text correctly now; for a plain server (`is_mcdr` set to `false`) Java decides the encoding, and output that is not UTF-8 shows garbled text in `log`;
 - `sync.source` and `sync.target` may be left empty; they then use this MCDR's `working_directory` and the directory derived from `root_path`. Values already set keep working;
+- In older versions an explicit `sync.target: []` synchronized nothing; now empty means the directory derived from `root_path`, and the sync writes there. For a mirror entry that should not sync, do not run `sync`, or set its `command.permission.sync` above the highest permission level `4` (e.g. `5`), so that nobody, the console included, can run it;
 - `sync.world` now holds [gitignore patterns](#sync-configuration-file-related-to-file-synchronization). A plain directory name keeps its meaning, but matching is case-sensitive, also on Windows: `World` used to sync `world` as well, now it must be spelt as the directory is, or the sync is refused. A sync now also deletes empty directories that only the mirror's world has;
+- A world whose name contains `[`, `]`, `*`, `?`, `!` or `#` must be escaped with `\` in `sync.world`, inside YAML single quotes, e.g. `world: ['world\[1\]']`. A sub-path such as `world/DIM-1` no longer selects anything (`world` selects top-level directories only); use `sync.extra_patterns` instead;
 - `sync.ignore_files` is removed in favour of `sync.ignore_patterns` and `sync.retain_patterns`; the old value is not migrated, **set them by hand**. The files in the old `ignore_files` (such as `carpet.conf` and `pca.conf`) kept the mirror's own copy, which is what `retain_patterns` does now; `session.lock` is in `ignore_patterns` by default, so the mirror's copy is deleted;
 - `sync.ignore_inexistent_target_path` is removed in favour of [`sync.missing`](#sync-configuration-file-related-to-file-synchronization); the old value is not migrated. The old `true` corresponds to `missing.target: create` (which now makes the last component only); the old `false` skipped a missing target directory, which is `missing.target: skip`, while the new default `refuse` refuses the sync.
 
@@ -205,7 +207,7 @@ When `proxy_type` is `linux`, the plugin creates a new screen; when it is `windo
 >    - Linux: `cd "{root_path}"&&screen -dmS {terminal_name}&&screen -x -S {terminal_name} -p 0 -X stuff "{launch_command}&&exit\n"`
 >    - Windows: `cd /d "{root_path}"&&start cmd.exe /S /C "title {terminal_name}&&{launch_command}"`
 
-Note: The `linux` proxy controls the mirror server through screen. With the `windows` proxy, `stop` types the stop command into the command prompt window of the process listening on the configured mirror port and `kill` forcefully terminates that process. The `subprocess` proxy controls the mirror server through the child process's standard input and output. Every proxy requires a correctly configured `port`. MCSM can still be used as an alternative control method.
+Note: The `linux` proxy controls the mirror server through screen. With the `windows` proxy, `stop` types the stop command into the command prompt window of the process listening on the configured mirror port and `kill` forcefully terminates that process. The `subprocess` proxy controls the mirror server through the child process's standard input and output. Every terminal proxy (`linux`, `windows`, `subprocess`) requires a correctly configured `port`. MCSM can still be used as an alternative control method.
 
 > [!WARNING]
 > The `stop` command under the Windows proxy is experimental; use it at your own risk.
@@ -217,7 +219,7 @@ Note: The `linux` proxy controls the mirror server through screen. With the `win
 - The startup command that needs to be executed. If a simple startup command cannot meet your requirements, you can create a `.bat` (or `.sh`) file and write the startup command in it, then execute the file. The Linux proxy rejects a command that is too long (above roughly 700 bytes); use a script file in that case as well.
 
 **port** `int`
-- The mirror server port, required for every proxy. The plugin checks the mirror status through it; the Linux and Windows proxies also use it to control the process. Without it the terminal proxy is unavailable and the help message shows `terminal` as misconfigured.
+- The mirror server port, required for every terminal proxy and not needed with MCSM only. The plugin checks the mirror status through it; the Linux and Windows proxies also use it to control the process. Without it the terminal proxy is unavailable and the help message shows `terminal` as misconfigured.
 
 **terminal_name** `str`
 - The title of the new command prompt, the name of the new screen, or the prefix used for subprocess proxy log output. As a screen name it must not exceed 64 bytes or contain control characters.
@@ -312,6 +314,7 @@ With `is_mcdr` set to `false`, the plugin looks for a Java process whose working
 - An MCDR already adopted with `!!mirror recover` can be adopted again with `!!mirror recover -a` to take in its terminal;
 - Once adopted, every process in the terminal is in the record, and `kill -f` ends them all and closes the terminal, unrelated programs in other screen windows included. If programs are still running in other windows after the MCDR has exited, the status carries `MCDR process not found`; end them with `kill -f`. The same holds for programs in other windows of a screen session the plugin started itself;
 - When only shells are left in the terminal after the mirror server has exited, the status is `stopped`. Once `stop` or `kill` sees the mirror server stopped, the plugin closes the terminal; if the mirror server was stopped from its own console, the terminal stays until the next `start`, which closes it before starting a new mirror server;
+- In a terminal adopted whole, start the mirror server from the window's outermost shell, not from a nested shell (such as one started by running `bash` in the shell). Started from a nested shell, the status carries `MCDR process not found` after the mirror server exits, and the plugin does not close the terminal by itself; end it with `kill -f`;
 - Adopting automatically when the plugin loads takes in the MCDR only, never its terminal.
 
 The plugin also looks once when it loads, and adopts or only reports what it finds according to [`auto_recover`](#terminal-configuration-for-starting-the-mirror-server-terminal-through-the-command-line).
@@ -371,10 +374,19 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 - A selected directory is synchronized as a whole, like a world, and what it holds is not matched again; a selected file is overwritten when its content differs. Paths only the target has stay as they are. Missing parent directories in the target are created.
 - When a path is a file in the source server and a directory in a target (or the other way round), the sync is refused before the mirror is stopped.
 - When empty, nothing outside the worlds is walked.
+- With the pre-sync backup enabled, every sync walks what is outside the worlds in the source server before asking for confirmation, on MCDR's task thread. Keep what `extra_patterns` selects small: when the walk takes over 10 seconds, MCDR's watchdog only logs a warning and replaces the task executor.
 - A pattern that matches nothing is handled by `missing.extra_pattern`.
 
 > [!WARNING]
 > Do not select `server.properties` with `extra_patterns`: the mirror's port and other settings would be overwritten by those of the main server.
+
+> [!WARNING]
+> The plugin follows symbolic links and Windows directory junctions without special handling:
+> - When a synchronized path in a target holds a link, the plugin deletes the files the source server lacks where the link points, and writes the source server's files into it. For example, a `datapacks` directory linked into several servers is changed for all of them by a sync;
+> - On Python below 3.12, what a junction only the target has points to may be emptied;
+> - Links in the source server are followed as well; the plugin only reads what they point to.
+>
+> Do not place links in synchronized paths; where you must, put those paths in `retain_patterns` so that the sync leaves them alone.
 
 **source** `str`
 - The source server directory. When empty, the [working directory](https://mcdreforged.readthedocs.io/en/latest/configuration.html#working-directory) of this MCDR (`working_directory`, `server` by default; read at every sync, so it follows a reload of this MCDR's config) is used; usually there is no need to set it. Files are synchronized from `source/world`  to `target/world`
@@ -557,7 +569,7 @@ action:
 ### start / stop Configuration
 **timeout** `int`
 - How many seconds the mirror server may take to start (stop) after the command was sent. Meanwhile its status is shown as `starting` (`stopping`); after that the plugin judges the status only by what it observes, such as the port and the process. Increase `start.timeout` if the mirror server starts slowly
-- The config cannot be reloaded while the mirror server is `starting` or `stopping`. Wait for it to start (stop), or run `!!mirror kill` first
+- The config cannot be reloaded after `start` or `stop` until the plugin reports the result (`has started` or `start not completed`, `has stopped` or `stop not completed`), at most the matching `timeout` seconds, nor while the MCSManager panel shows the instance starting or stopping. Wait for the result, or run `!!mirror kill` first
 - When MCSM is enabled the status comes from MCSM, and this option does not affect it. The plugin broadcasts `has started` as soon as the panel reports the instance running, which may be while the server is still loading its world
 - After an automatic stop for a sync (`auto_server_restart`, `auto_mcdr_stop`), the plugin waits up to `stop.timeout` seconds; past that it outputs `automatic shutdown failed` with the current status of the mirror server and tells the sender what it is still waiting for
 - After every start (`!!mirror start`, the restart after a sync, and the start in `server stopped, MCDR still running`), the plugin waits in the background for the mirror server to be `running` and then broadcasts `has started`. If it becomes `stopped` or `status unknown` or shows an anomaly first, or is still not `running` after `start.timeout` seconds, it broadcasts `start not completed` with the current status and tells the sender the details. With MCSManager, `stopped` and `status unknown` (a busy instance) reported by the panel may be temporary, so the plugin keeps waiting until the timeout; after an automatic stop for a sync, it likewise keeps waiting through a `status unknown` from the panel
