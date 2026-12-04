@@ -271,7 +271,7 @@ class ServerController:
                     if full:
                         known = {member.pid for member in terminal.tracker.live_processes()[0]} if tracked is not None else set()
                         listed = tuple(process_utils.describe(
-                            member, Origin.PICKED if member.pid == process.pid else Origin.ADOPTED if member.pid in known else Origin.UNTRACKED,
+                            member, Origin.ADOPTED if member.pid in known else Origin.PICKED,
                         ) for member in tree)
                     return RecoverResult(RecoverOutcome.ADOPTED, found, picked, reviewed=reviewed, terminal=listed)
                 adoption = terminal.adopt(root, adoption)
