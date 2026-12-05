@@ -309,12 +309,12 @@ class SyncWorkflow:
         """:raises BackupUnavailable: The mirror is not stopped."""
         snapshot = runtime.controller.status(scan=True)
         if not snapshot.safe_to_modify():
-            raise BackupUnavailable("mirror_not_stopped", status=self._tr(status_key(snapshot), title=False).to_legacy_text())
+            raise BackupUnavailable("mirror_not_stopped", status=self._tr(status_key(snapshot), title=False))
 
     def _refuse(self, kind: str, error: BackupError) -> "_SyncRefused":
         """Report why the sync stops at the backup and return what to raise for it."""
         reason = describe_backup_error(self._tr, error)
-        self._server.broadcast(self._tr(f"command.sync.backup.{kind}", reason=reason.to_legacy_text()))
+        self._server.broadcast(self._tr(f"command.sync.backup.{kind}", reason=reason))
         for line in backup_error_console_lines(self._tr, error):
             self._server.logger.warning(line)
         return _SyncRefused(reason.to_plain_text())

@@ -183,7 +183,7 @@ class MirrorManager:
 
     def rtr(self, key: str, title: bool = True, **kwargs: Any) -> RTextBase:
         """Translate ``key`` with this manager's prefix, server name and server type filled in."""
-        server_type = rtr(f"command.recover.server_type.{self._server_type}", title=False).to_plain_text()
+        server_type = rtr(f"command.recover.server_type.{self._server_type}", title=False)
         return rtr(key, title, prefix=self.command_prefix, server_name=self.server_name, server_type=server_type, **kwargs)
 
     def _apply_config(self, config: MirrorConfig) -> bool:
@@ -240,7 +240,7 @@ class MirrorManager:
             warnings = backup.warnings(resolved)
         except BackupError as e:
             if current():
-                self.server.logger.warning(self.rtr("manager.backup.unavailable", title=False, reason=describe_backup_error(self.rtr, e).to_plain_text()))
+                self.server.logger.warning(self.rtr("manager.backup.unavailable", title=False, reason=describe_backup_error(self.rtr, e)))
                 for line in backup_error_console_lines(self.rtr, e):
                     self.server.logger.warning(line)
             return
@@ -410,7 +410,7 @@ class MirrorManager:
         if isinstance(error, MCSManagerProxyError):
             self.server.logger.warning(rtr("mcsm.error.detail", title=False, code=error.status_code, detail=error.detail))
             known = error.status_code in _MCSM_STATUS_KEYS
-            reason = rtr(f"mcsm.error.{error.status_code if known else 'other'}", title=False, code=error.status_code).to_legacy_text()
+            reason = rtr(f"mcsm.error.{error.status_code if known else 'other'}", title=False, code=error.status_code)
             source.reply(rtr("mcsm.error.request", e=reason))
         elif isinstance(error, ScreenError):
             # Names the screen session, pid and arguments: console only.
@@ -439,7 +439,7 @@ class MirrorManager:
             else:
                 result = runtime.controller.execute(action, listed, retry)
             if result.accepted:
-                self.server.broadcast(self.rtr("command._execute.success", prompt=self.rtr(f"command.{command}.success", title=False).to_legacy_text()))
+                self.server.broadcast(self.rtr("command._execute.success", prompt=self.rtr(f"command.{command}.success", title=False)))
                 return True
             for line in rejection_lines(self.rtr, command, result):
                 source.reply(line)
@@ -452,12 +452,12 @@ class MirrorManager:
         with self._report_api_error(source):
             snapshot = runtime.controller.status(scan=True)
             if snapshot.evidence.empty:
-                prompt = self.rtr("command.status.unsupported", title=False).to_legacy_text()
+                prompt = self.rtr("command.status.unsupported", title=False)
                 self.server.broadcast(self.rtr("command._execute.fail", prompt=prompt))
                 return
-            prompt = self.rtr(f"command.state.{snapshot.state.value}", title=False).to_legacy_text()
+            prompt = self.rtr(f"command.state.{snapshot.state.value}", title=False)
             if snapshot.anomalies:
-                prompt += " §7/ " + self.rtr(status_key(snapshot), title=False).to_legacy_text()
+                prompt = RTextList(prompt, " §7/ ", self.rtr(status_key(snapshot), title=False))
             self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
             self._report_status_details(runtime, source, snapshot)
 
@@ -551,7 +551,7 @@ class MirrorManager:
         # Hold, not just check, so a sync cannot stop the mirror between the check and the launch.
         with self._sync_workflow.hold() as held:
             if not held:
-                prompt = self.rtr("command.start.fail.syncing", title=False).to_legacy_text()
+                prompt = self.rtr("command.start.fail.syncing", title=False)
                 source.reply(self.rtr("command._execute.fail", prompt=prompt))
                 return
             runtime = self._active_runtime()
@@ -677,10 +677,10 @@ class MirrorManager:
             if superseded():
                 return None
             if waited.end is WaitEnd.REACHED:
-                prompt = self.rtr(reached_key, title=False).to_legacy_text()
+                prompt = self.rtr(reached_key, title=False)
                 self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
                 return None
-            status = self.rtr(status_key(waited.snapshot), title=False).to_legacy_text()
+            status = self.rtr(status_key(waited.snapshot), title=False)
             self.server.broadcast(self.rtr(missed_key, status=status))
             if waited.error is not None:
                 if waited.error is not first_errors[0]:
@@ -731,7 +731,7 @@ class MirrorManager:
         # A sync must not see the mirror change hands between its stop and restart.
         with self._sync_workflow.hold() as held:
             if not held:
-                prompt = self.rtr("command.recover.fail.syncing", title=False).to_legacy_text()
+                prompt = self.rtr("command.recover.fail.syncing", title=False)
                 source.reply(self.rtr("command._execute.fail", prompt=prompt))
                 return
             runtime = self._active_runtime()
@@ -749,7 +749,7 @@ class MirrorManager:
                     self._report_recover_failure(runtime, source, result, pid)
                     return
                 assert result.picked is not None
-                prompt = self.rtr("command.recover.success", title=False).to_legacy_text()
+                prompt = self.rtr("command.recover.success", title=False)
                 self.server.broadcast(self.rtr("command._execute.success", prompt=prompt))
                 self._report_processes(runtime, source, result.terminal or (result.picked,), "command.recover.adopted", title=False)
                 if not result.console:
@@ -759,7 +759,7 @@ class MirrorManager:
 
     def _report_recover_failure(self, runtime: MirrorRuntime, source: CommandSource, result: RecoverResult, pid: Optional[int]) -> None:
         """Tell ``source`` why nothing was adopted, listing the candidates if there were any."""
-        prompt = self.rtr(f"command.recover.fail.{result.outcome.value}", title=False, pid=pid).to_legacy_text()
+        prompt = self.rtr(f"command.recover.fail.{result.outcome.value}", title=False, pid=pid)
         source.reply(self.rtr("command._execute.fail", prompt=prompt))
         if result.outcome in (RecoverOutcome.AMBIGUOUS, RecoverOutcome.NOT_FOUND) and result.found:
             self._report_processes(runtime, source, result.found, "command.recover.found", title=False)
@@ -838,7 +838,7 @@ class MirrorManager:
                 return False
             outcome = "unreadable_listener" if targets.unreadable else None if targets.processes else "no_target"
             if outcome is not None:
-                prompt = self.rtr(f"command.outcome.{outcome}", title=False).to_legacy_text()
+                prompt = self.rtr(f"command.outcome.{outcome}", title=False)
                 source.reply(self.rtr("command._execute.fail", prompt=prompt))
                 return None
             listed.append(targets.identities())
@@ -866,7 +866,7 @@ class MirrorManager:
         try:
             warnings = backup.warnings(resolve_backup(runtime, backup, self.server.get_mcdr_config()["working_directory"]))
         except BackupError as e:
-            source.reply(self.rtr("command.sync.backup.unavailable", reason=describe_backup_error(self.rtr, e).to_legacy_text()))
+            source.reply(self.rtr("command.sync.backup.unavailable", reason=describe_backup_error(self.rtr, e)))
             for line in backup_error_console_lines(self.rtr, e):
                 self.server.logger.warning(line)
             return None
@@ -962,7 +962,7 @@ class MirrorManager:
             status = self.rtr("command.log.enabled_remaining", title=False, count=remaining)
         else:
             status = self.rtr(f"command.log.{'enabled' if terminal.console_log_enabled else 'disabled'}", title=False)
-        source.reply(self.rtr("command.log.status", status=status.to_legacy_text()))
+        source.reply(self.rtr("command.log.status", status=status))
         source.reply(self.rtr("command.log.help"))
 
     def set_console_log(self, source: CommandSource, context: CommandContext, enabled: bool) -> None:
