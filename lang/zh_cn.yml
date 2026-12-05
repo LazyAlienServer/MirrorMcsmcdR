@@ -200,9 +200,9 @@ mirror_mcsmcdr:
     process:
       item:
         launched: "§7- §f{process}"
-        adopted: "§7- §f{process} §e（已接管）"
-        picked: "§7- §f{process} §e（即将接管）"
-        untracked: "§7- §f{process} §c（未跟踪）"
+        adopted: "§7- §f{process}§e（已接管）"
+        picked: "§7- §f{process}§e（即将接管）"
+        untracked: "§7- §f{process}§c（未跟踪）"
       unreadable: "无法读取的进程"
       text:
         full: "{name}（PID §b{pid}§f）"
