@@ -19,6 +19,7 @@ from pathspec.patterns import GitWildMatchPattern
 import psutil
 
 from mirror_mcsmcdr.mcdr_config import CONFIG_FILE, MCDRConfigError, read_mcdr_config
+from mirror_mcsmcdr.sync.history import TextRef
 from mirror_mcsmcdr.sync.synchronizer import target_spelling
 
 PRIME_BACKUP_ID = "prime_backup"
@@ -66,8 +67,8 @@ class BackupError(Exception):
 
     @property
     def detail(self) -> str:
-        """The translation values as ``key=value`` pairs, for the console only."""
-        return ", ".join(f"{key}={value}" for key, value in self.kwargs.items())
+        """The translation values as ``key=value`` pairs, for the console only; translations among them are left out."""
+        return ", ".join(f"{key}={value}" for key, value in self.kwargs.items() if not isinstance(value, TextRef))
 
     @property
     def output_tail(self) -> str:

@@ -7,6 +7,28 @@ from threading import Lock
 from typing import Any, Optional
 
 
+@dataclass(frozen=True)
+class TextRef:
+    """
+    A translation kept as its key and values instead of its text, so that each reader gets it in their own language.
+
+    Keys stored in the history must keep their name and placeholders, or old records cannot be shown.
+    """
+
+    key: str
+    # A value is a string, a number, or another TextRef.
+    kwargs: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"key": self.key, "kwargs": {name: value.to_dict() if isinstance(value, TextRef) else value for name, value in self.kwargs.items()}}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "TextRef":
+        """:raises KeyError: ``key`` is missing."""
+        kwargs = data.get("kwargs", {})
+        return cls(data["key"], {name: cls.from_dict(value) if isinstance(value, dict) else value for name, value in kwargs.items()})
+
+
 class SyncStatus(str, Enum):
     SUCCESS = "success"
     IDENTICAL = "identical"
@@ -44,13 +66,15 @@ class SyncRecord:
     duration: Optional[str] = None
     # Empty for a failed sync.
     stats: SyncStats = field(default_factory=SyncStats)
+    # For a failed sync: why it was refused, or else what the unexpected error was.
+    reason: Optional[TextRef] = None
     exception: Optional[str] = None
     backup_id: Optional[int] = None
 
     def to_dict(self) -> dict[str, Any]:
         detail: dict[str, Any]
         if self.status == SyncStatus.FAILED:
-            detail = {"exception": self.exception}
+            detail = {"reason": self.reason.to_dict()} if self.reason is not None else {"exception": self.exception}
         else:
             detail = {"duration": self.duration, "stats": asdict(self.stats)}
         data: dict[str, Any] = {
@@ -87,6 +111,7 @@ class SyncRecord:
             status=SyncStatus(data["status"]),
             duration=detail.get("duration"),
             stats=stats,
+            reason=TextRef.from_dict(detail["reason"]) if "reason" in detail else None,
             exception=detail.get("exception"),
             backup_id=backup_id,
         )

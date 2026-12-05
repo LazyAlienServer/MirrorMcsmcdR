@@ -11,20 +11,29 @@ from mcdreforged.api.all import CommandSource, PluginServerInterface, RTextBase
 from mirror_mcsmcdr.config.command_config import SaveWorldConfig
 from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
-from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
+from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus, TextRef
 from mirror_mcsmcdr.sync.backup import BackupError, BackupFailed, BackupUnavailable, MirrorBackup
 from mirror_mcsmcdr.sync.synchronizer import MissingPath, PathsClash, SourceVanished, SyncPlan, TargetAppeared
-from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, stats_text, status_key
+from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, render, stats_text, status_key
 from mirror_mcsmcdr.server import Action, ScreenError, ServerState, StatusSnapshot, WaitEnd
 
 
 class _SyncRefused(Exception):
     """The sync stopped for a reason that has already been reported; the sync is recorded as failed."""
 
+    def __init__(self, reason: TextRef) -> None:
+        super().__init__(reason.key)
+        self.reason = reason
+
+
+def backup_error_ref(error: BackupError) -> TextRef:
+    """Why there is no backup, in words that may be shown in game."""
+    return TextRef(f"command.sync.backup.reason.{error.reason}", error.kwargs)
+
 
 def describe_backup_error(tr: Translator, error: BackupError) -> RTextBase:
     """Say why there is no backup, in words that may be shown in game."""
-    return tr(f"command.sync.backup.reason.{error.reason}", title=False, **error.kwargs)
+    return render(tr, backup_error_ref(error))
 
 
 def backup_error_console_lines(tr: Translator, error: BackupError) -> list[RTextBase]:
@@ -139,7 +148,7 @@ class SyncWorkflow:
                     self._server.broadcast(self._tr("command.sync.backup.done", backup_id=backup_id))
             record = self._sync_world(runtime, plan, started_at, operator, backup_id)
         except _SyncRefused as e:
-            record = SyncRecord(started_at, operator, SyncStatus.FAILED, exception=str(e), backup_id=backup_id)
+            record = SyncRecord(started_at, operator, SyncStatus.FAILED, reason=e.reason, backup_id=backup_id)
         except Exception as e:
             self._server.broadcast(self._tr("command.sync.error"))
             if isinstance(e, OSError):
@@ -222,9 +231,9 @@ class SyncWorkflow:
         return refusal
 
     def _announce(self, key: str, **kwargs: Any) -> "_SyncRefused":
-        """Broadcast why the sync is refused and return what to raise; the history keeps the text without the title."""
+        """Broadcast why the sync is refused and return what to raise; the history keeps the reason as a translation."""
         self._server.broadcast(self._tr(key, **kwargs))
-        return _SyncRefused(self._tr(key, title=False, **kwargs).to_plain_text())
+        return _SyncRefused(TextRef(key, kwargs))
 
     def _log_missing(self, missing: tuple[MissingPath, ...]) -> None:
         # They name paths, so console only.
@@ -309,7 +318,7 @@ class SyncWorkflow:
         """:raises BackupUnavailable: The mirror is not stopped."""
         snapshot = runtime.controller.status(scan=True)
         if not snapshot.safe_to_modify():
-            raise BackupUnavailable("mirror_not_stopped", status=self._tr(status_key(snapshot), title=False))
+            raise BackupUnavailable("mirror_not_stopped", status=TextRef(status_key(snapshot)))
 
     def _refuse(self, kind: str, error: BackupError) -> "_SyncRefused":
         """Report why the sync stops at the backup and return what to raise for it."""
@@ -317,7 +326,7 @@ class SyncWorkflow:
         self._server.broadcast(self._tr(f"command.sync.backup.{kind}", reason=reason))
         for line in backup_error_console_lines(self._tr, error):
             self._server.logger.warning(line)
-        return _SyncRefused(reason.to_plain_text())
+        return _SyncRefused(backup_error_ref(error))
 
     def _sync_world(self, runtime: MirrorRuntime, plan: SyncPlan, started_at: str, operator: str, backup_id: Optional[int]) -> SyncRecord:
         """

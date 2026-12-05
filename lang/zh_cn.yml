@@ -343,6 +343,7 @@ mirror_mcsmcdr:
         stats: " §7| §f{stats}"
         identical: "§e[{time}] §b{operator} §a无变化 §7| §f耗时：§b{duration}s"
         failed: "§e[{time}] §b{operator} §c失败 §7| §f异常：§4{exception}"
+        refused: "§e[{time}] §b{operator} §c失败 §7| §f原因：{reason}"
         backup: " §7| §f备份：§b#{backup_id}"
   
   mcsm:

@@ -13,7 +13,7 @@ from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
-from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, rtr, stats_text, status_key
+from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, render, rtr, stats_text, status_key
 from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, Reviewed, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
@@ -940,6 +940,14 @@ class MirrorManager:
                 time=record.time,
                 operator=record.operator,
                 duration=record.duration,
+            )
+        if record.reason is not None:
+            return self.rtr(
+                "command.history.record.refused",
+                title=False,
+                time=record.time,
+                operator=record.operator,
+                reason=render(self.rtr, record.reason),
             )
         return self.rtr(
             "command.history.record.failed",

@@ -4,7 +4,7 @@ from typing import Any, Optional, Protocol
 from mcdreforged.api.all import RColor, RText, RTextBase, RTextList, ServerInterface, RAction
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE, TITLE
 from mirror_mcsmcdr.server import Action, ActionResult, StatusSnapshot
-from mirror_mcsmcdr.sync.history import SyncStats
+from mirror_mcsmcdr.sync.history import SyncStats, TextRef
 
 
 class Translator(Protocol):
@@ -58,6 +58,11 @@ def _carry_colors(text: RTextBase, embedded: list[RTextBase]) -> RTextBase:
         if codes:
             color = None if codes[-1] == "r" else codes[-1]
     return RTextList(*parts)
+
+
+def render(tr: Translator, ref: TextRef) -> RTextBase:
+    """Translate ``ref``, with the translations among its values translated as well."""
+    return tr(ref.key, title=False, **{name: render(tr, value) if isinstance(value, TextRef) else value for name, value in ref.kwargs.items()})
 
 
 def help_msg(server_name: str, prefix: str) -> RTextList:
