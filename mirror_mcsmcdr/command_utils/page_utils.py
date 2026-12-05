@@ -1,18 +1,29 @@
 from enum import Enum
-from typing import Any, List, Union
+from typing import TYPE_CHECKING, Any, List, Union
 
 from mcdreforged.api.all import CommandContext, RAction, RTextList
 
 from mirror_mcsmcdr.text_utils import rtr
 
+if TYPE_CHECKING:
+    from mcdreforged.api.all import RTextBase
+
 
 class PageValidationError(Enum):
+    """Why no page is shown; the value is the translation key under ``page.``."""
+
     OUT_OF_INDEX = "page_outofindex"
     NO_DATA = "nodata"
 
 
 class Page:
+    """A list of items split into pages, with a clickable page bar."""
+
     def __init__(self, items: List[Any], page_size: int, command: str) -> None:
+        """
+        :param command: The command that shows a page when given its number.
+        :raises ValueError: ``page_size`` is not positive.
+        """
         if page_size <= 0:
             raise ValueError("page_size must be greater than 0")
         self.items = items
@@ -24,6 +35,11 @@ class Page:
         self.command = command
 
     def set_page_index(self, context: CommandContext) -> bool:
+        """
+        Select the page given as the ``page`` argument; without one, stay on the first page.
+
+        :return: Whether a page with items is selected.
+        """
         if "page" not in context.keys():
             return self.total_pages > 0
         page: int = context["page"]
@@ -39,7 +55,8 @@ class Page:
         start = (self.current_page - 1) * self.page_size
         return self.items[start:start + self.page_size]
 
-    def get_rtext(self):
+    def get_rtext(self) -> "RTextBase":
+        """The page bar, or the reason no page is shown."""
         page = self.current_page
         if isinstance(page, PageValidationError):
             return rtr(f"page.{page.value}", title=False)

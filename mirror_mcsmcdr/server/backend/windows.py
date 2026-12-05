@@ -1,66 +1,61 @@
 import os
 import subprocess
+from typing import Optional
 
 import psutil
 
-from mirror_mcsmcdr.config.proxy_config import TerminalConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import TerminalProxy
-from mirror_mcsmcdr.server.status import Evidence
-from mirror_mcsmcdr.server.system_utils.console_utils import send_console_command
-from mirror_mcsmcdr.server.system_utils.port_utils import PortListener
+from mirror_mcsmcdr.server.system_utils.console_utils import console_processes, has_console, send_console_command
+from mirror_mcsmcdr.server.tracker import Adoption, TreeView
 
 
 class WindowsProxy(TerminalProxy):
-    # killing is already forceful here
-    supports = frozenset({Action.START, Action.STOP, Action.KILL})
+    """Run the mirror in a new console window."""
 
-    def __init__(self, config: TerminalConfig) -> None:
-        super().__init__(config)
-        assert config.port is not None
-        self.listener = PortListener(config.port, config.regex_strict)
+    name = "windows"
+    supports = frozenset(Action)
 
-    def observe(self) -> Evidence:
-        return Evidence(port_listening=self.listener.is_listening())
+    def _endpoint_alive(self, view: TreeView) -> bool:
+        # A launched console lives as long as its cmd.exe; an adopted mirror's console as long as its root.
+        adoption = view.record.adoption if view.record is not None else None
+        return view.root_alive and (adoption is None or adoption.console == "windows")
 
-    def _start(self, result: ActionResult) -> ActionResult:
+    def _console_of(self, process: psutil.Process) -> Adoption:
+        return Adoption("windows" if has_console(process.pid) else None)
+
+    def terminal_of(self, process: psutil.Process) -> Optional[tuple[psutil.Process, Adoption]]:
+        # The window's host (conhost, Windows Terminal, an editor) is never attached to the console, so it is never the root.
+        attached = console_processes(process.pid)
+        if attached is None:
+            return None
+        root = process
+        for parent in process.parents():
+            if parent.pid not in attached:
+                break
+            root = parent
+        # A mirror alone in its console needs no terminal of its own: the plain adoption already ends everything in it.
+        return (root, Adoption("windows", owned=True)) if root.pid != process.pid else None
+
+    def _launch(self, result: ActionResult) -> ActionResult:
         if not os.path.exists(self.path):
             return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
-        subprocess.Popen(f'''start cmd.exe cmd /C "title {self.terminal_name}&&{self.command}"''', shell=True, cwd=self.path)
+        # One string: with a list, the launch command's quotes would be escaped and cmd.exe would pass the escapes on.
+        # /S makes cmd.exe strip only the outer pair of quotes.
+        process = subprocess.Popen(f'cmd.exe /S /C "title {self.terminal_name}&&{self.command}"', cwd=self.path, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        self.tracker.register(self.name, self.path, self.command, self.terminal_name, process.pid)
         return result
 
-    def _stop(self, result: ActionResult) -> ActionResult:
-        # the listening processes normally share one console, so the first one that takes the command is enough
-        if not any(send_console_command(pid, self.stop_command) for pid in self.listener.pids()):
-            return result.reject(ActionResult.Outcome.WRONG_STATE)
-        return result
+    def _type(self, view: TreeView, command: str) -> bool:
+        readers = self._console_readers
+        # The readers share one console, so one accepted send is enough.
+        return any(send_console_command(live.member.pid, command) for live in view.members if live.member.role in readers)
 
     def _kill(self, result: ActionResult) -> ActionResult:
-        pids = self.listener.pids()
-        if pids:
-            # with the server gone, whatever launched it ends by itself
-            for pid in pids:
-                subprocess.Popen(["taskkill", "/PID", str(pid), "/F"], shell=True)
-            return result
-        # no port is open while the server is still starting: all there is to go by is the terminal it was started in
-        for process in self._terminal_processes():
-            try:
-                process.kill()
-            except psutil.Error:
-                pass
+        view = self.tracker.observe(self.listener)
+        owners = [live.process for live in view.members if live.member.pid in view.listeners]
+        # The launcher exits once the port owners die. Before the port opens, kill everything launched.
+        errors = self._kill_all(owners or [live.process for live in view.members])
+        if errors:
+            raise errors[0]
         return result
-
-    def _terminal_processes(self) -> list[psutil.Process]:
-        """The shells this backend launched the server from that are still open, each ahead of everything it runs."""
-        launch = f"title {self.terminal_name}&&{self.command}"
-        path = os.path.normcase(os.path.abspath(self.path))
-        processes: list[psutil.Process] = []
-        for process in psutil.process_iter(["name", "cmdline", "cwd"]):
-            try:
-                if (process.info["name"] or "").lower() != "cmd.exe" or not " ".join(process.info["cmdline"] or []).endswith(launch):
-                    continue
-                if os.path.normcase(process.info["cwd"] or "") == path:
-                    processes += [process, *process.children(recursive=True)]
-            except psutil.Error:
-                continue
-        return processes

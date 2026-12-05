@@ -2,7 +2,6 @@ import json
 from typing import Any
 
 import requests
-from mcdreforged.api.all import ServerInterface
 from requests import Response
 
 from mirror_mcsmcdr.config.proxy_config import MCSMConfig
@@ -12,6 +11,11 @@ from mirror_mcsmcdr.server.status import Evidence, ServerState
 
 
 class MCSManagerProxyError(Exception):
+    """
+    An error reply from the MCSManager panel.
+
+    ``detail`` is the panel's own message, which may reveal its setup, so it is for the console only.
+    """
 
     def __init__(self, req: Response) -> None:
         error = json.loads(req.text)
@@ -19,10 +23,18 @@ class MCSManagerProxyError(Exception):
             error = error["error"]
         elif "data" in error.keys():
             error = error["data"]
-        super().__init__(ServerInterface.si().rtr(f"mirror_mcsmcdr.mcsm.error.{req.status_code}", error=error).to_plain_text())
+        self.status_code = req.status_code
+        self.detail = str(error)
+        super().__init__(f"[{self.status_code}] {self.detail}")
+
+
+# Transient errors. A failed request's message contains the URL with the API key, so show it on the console only.
+REQUEST_ERRORS: tuple[type[Exception], ...] = (MCSManagerProxyError, requests.RequestException, json.JSONDecodeError)
 
 
 class MCSManagerProxy(ServerBackend):
+    """Control the mirror through the MCSManager panel API."""
+
     supports = frozenset({Action.START, Action.STOP, Action.KILL})
 
     _PANEL_STATES = {
@@ -32,13 +44,19 @@ class MCSManagerProxy(ServerBackend):
         2: ServerState.STARTING,
         3: ServerState.RUNNING,
     }
+    _REQUEST_TIMEOUT = 10
 
     def __init__(self, config: MCSMConfig) -> None:
         self.url = config.url.rstrip("/")
         self.params = {"uuid": config.uuid, "remote_uuid": config.remote_uuid, "apikey": config.apikey}
 
     def _request(self, path: str) -> Any:
-        req: Response = requests.get(url=self.url + path, params=self.params)
+        """
+        GET ``path`` from the panel and return the parsed JSON reply.
+
+        :raises MCSManagerProxyError: The panel answered with a status other than 200.
+        """
+        req: Response = requests.get(url=self.url + path, params=self.params, timeout=self._REQUEST_TIMEOUT)
         if req.status_code != 200:
             raise MCSManagerProxyError(req)
         return json.loads(req.text)
