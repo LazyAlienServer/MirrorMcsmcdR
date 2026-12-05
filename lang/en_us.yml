@@ -30,7 +30,7 @@ mirror_mcsmcdr:
       fail.starting: §cCannot reload config §7({prefix})§c while §b{server_name}§c is starting. Wait for it, or run §7{prefix} kill§c first
       fail.stopping: §cCannot reload config §7({prefix})§c while §b{server_name}§c is stopping. Wait for it, or run §7{prefix} kill§c first
       advanced_console: "§eThe mirror MCDR has §7advanced_console§e turned on, which does not suit the §7subprocess§e proxy: on Linux it writes extra prompts and blank lines, and on Windows it logs an error in the mirror's log. Set it to §7false§e in the mirror MCDR's config file; see the console for details"
-      advanced_console_path: "The mirror MCDR's config file: {path}"
+      advanced_console_path: "The mirror MCDR's config file: §7{path}"
       terminal_unused: "§b{prefix}§f: when §7'mcsm'§f and §7'terminal'§f are both enabled, only MCSM is used and §7'terminal'§f has no effect"
     permission_denied: §b{server_name}§c Permission denied
     console_only: §b{server_name}§c Console-only command
@@ -121,7 +121,7 @@ mirror_mcsmcdr:
       auto:
         adopted: "§eAdopted an untracked §b{server_name}§e; see the console for details"
         found: "§eFound an untracked §b{server_name}§e and did not adopt it; §7{prefix} recover§e adopts it. See the console for details"
-        error: "§cError while looking for an untracked §b{server_name}§c: {e}"
+        error: "§cError while looking for an untracked §b{server_name}§c: §4{e}"
         console:
           adopted: "Adopted the untracked {server_type} in the launch path:"
           found: "An untracked {server_type} runs in the launch path; terminal.auto_recover is false, so it was not adopted:"
@@ -229,7 +229,7 @@ mirror_mcsmcdr:
       success: is stopping
       stopped: has stopped
       not_stopped: "§cStop not completed / §b{server_name} §f{status}"
-      close_failed: "Error while closing the terminal adopted with the mirror: {e}"
+      close_failed: "§cError while closing the terminal adopted with the mirror: §4{e}"
       fail:
         unsupported: The current config does not support the §7stop§f command; configure §7'mcsm'§f or §7'terminal'
         already_stopping: its processes are already exiting; there is no need to send the stop command again
@@ -252,19 +252,19 @@ mirror_mcsmcdr:
         task_exist: §b{server_name} §calready has a sync in progress
         target: "§cSync cancelled: cannot read the mirror's MCDR config to tell the sync target. Check the mirror's config.yml, or set §7'sync.target'§c. See the console for details"
         overlap: "§cSync cancelled: the source paths and target paths overlap. See the console for details"
-        overlap_path: "Source path and target path overlap: {source} -> {target}"
+        overlap_path: "Source path and target path overlap: §7{source} §f-> §7{target}"
         target_overlap: "§cSync cancelled: the target paths overlap. See the console for details"
-        target_overlap_path: "Target paths overlap: {a} -> {b}"
+        target_overlap_path: "Target paths overlap: §7{a} §f-> §7{b}"
         missing: "§cSync cancelled: §b{count}§c path(s) or pattern(s) in the sync config are missing or unusable. See the console for details"
         nothing: "§cSync cancelled: everything to sync was skipped as missing, nothing is left to copy. See the console for details"
         source_unreadable: "§cSync cancelled: §b{count}§c directory(ies) to sync on the source server cannot be read. See the console for details"
-        source_unreadable_path: "Source directory cannot be read: {path} ({reason})"
+        source_unreadable_path: "Source directory cannot be read: §7{path} §f(§4{reason}§f)"
         vanished: "§cSync stopped: a path to sync disappeared from the source server before it was copied; §b{server_name}§c may hold an incomplete copy. See the console for details"
-        vanished_path: "Source path disappeared before it was copied: {path}"
+        vanished_path: "Source path disappeared before it was copied: §7{path}"
         target_appeared: "§cSync cancelled: a target directory that may not be backed up appeared while the mirror was stopping. See the console for details"
-        target_appeared_path: "Target directory to create appeared while the mirror was stopping: {path}"
+        target_appeared_path: "Target directory to create appeared while the mirror was stopping: §7{path}"
         clash: "§cSync cancelled: §b{count}§c path(s) selected by §7'sync.extra_patterns'§c differ in type (file or directory) between the source server and the target. See the console for details"
-        clash_path: "Source path and target path differ in type: {source} -> {target}"
+        clash_path: "Source path and target path differ in type: §7{source} §f-> §7{target}"
         unsupported: "§cOperation failed / §b{server_name}§c: the current config does not support querying the status; configure §7'mcsm'§c or §7'terminal'"
       hint:
         running: "§fPlease stop §b{server_name}§f first, then sync"
@@ -276,16 +276,16 @@ mirror_mcsmcdr:
         fail: §cAuto-stop failed, §b{server_name} §f{status}
         unloaded: "The plugin was unloaded; §b{server_name}§f is not started again after the sync"
       success: §b{server_name}§a is syncing...
-      world_file: "Matched by 'sync.world' but a file, not a world directory, so it is skipped; to sync it, move it to 'sync.extra_patterns': {path}"
-      retained_kept: "Target directory holds content kept by 'sync.retain_patterns', not replaced by the source file of the same name: {path}"
+      world_file: "Matched by §7'sync.world'§f but a file, not a world directory, so it is skipped; to sync it, move it to §7'sync.extra_patterns'§f: §7{path}"
+      retained_kept: "Target directory holds content kept by §7'sync.retain_patterns'§f, not replaced by the source file of the same name: §7{path}"
       skipped: "§eSkipped §b{count}§e missing or unusable path(s) or pattern(s) under the missing-path policy. See the console for details"
       missing:
-        source_world: "World pattern selects no directory in {source}: {pattern}"
-        extra_pattern: "Extra pattern matches nothing outside the worlds in {source}: {pattern}"
-        target: "Target directory does not exist: {path}"
-        target_parent: "Target directory cannot be created, as its parent does not exist: {path}"
-        target_not_directory: "Target is not a directory: {path}"
-        target_world: "Target has no such world: {path}"
+        source_world: "World pattern selects no directory in §7{source}§f: §7{pattern}"
+        extra_pattern: "Extra pattern matches nothing outside the worlds in §7{source}§f: §7{pattern}"
+        target: "Target directory does not exist: §7{path}"
+        target_parent: "Target directory cannot be created, as its parent does not exist: §7{path}"
+        target_not_directory: "Target is not a directory: §7{path}"
+        target_world: "Target has no such world: §7{path}"
       completed: "§aSync completed! §fTime: §b{time}s §7/ §f{stats}"
       stats:
         copied: "copied §b{count}§f file(s)"
@@ -349,7 +349,7 @@ mirror_mcsmcdr:
     disabled: §cMCSM-API is disabled
     error:
       request: "§cMCSM request error, please report this problem to operators: §4{e}§c. See the console for details"
-      detail: "MCSM panel replied [{code}]: {detail}"
+      detail: "MCSM panel replied [§b{code}§f]: §4{detail}"
       "400": "[400] Bad Request, please open an issue on GitHub"
       "403": "[403] Forbidden, please report this problem to operators"
       "500": "[500] Internal Server Error"
@@ -359,8 +359,8 @@ mirror_mcsmcdr:
   screen:
     error: "§cScreen error, please report this problem to operators. See the console for details"
     missing: "§cCannot find §7screen§c: it is not installed, or MCDR was started with a PATH without it; please report this to operators. See the console for details"
-    missing_detail: "screen is not found in this PATH: {path}"
-    error_detail: "Screen error: {e}"
+    missing_detail: "screen is not found in this PATH: §7{path}"
+    error_detail: "Screen error: §4{e}"
 
   process_record:
     unreadable: "§eCannot read the process record §7{path}§e; mirrors launched before are no longer tracked: §4{error}"
@@ -375,5 +375,5 @@ mirror_mcsmcdr:
     unknown_removed: "§eRemoved §b{count} §eunknown config key(s), see the console"
   
   error.unknown: §cUnknown error, please check the console for details
-  error.check_failed: "Cannot check the status of §b{server_name}§f; waiting on until the timeout: {e}"
-  error.check_failed_final: "Timed out, still cannot check the status of §b{server_name}§f: {e}"
+  error.check_failed: "§eCannot check the status of §b{server_name}§e; waiting on until the timeout: §4{e}"
+  error.check_failed_final: "§cTimed out, still cannot check the status of §b{server_name}§c: §4{e}"

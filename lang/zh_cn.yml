@@ -30,7 +30,7 @@ mirror_mcsmcdr:
       fail.starting: §b{server_name} §c正在启动，无法重载配置文件§7（{prefix}）§c，请等待启动完成或先执行 §7{prefix} kill
       fail.stopping: §b{server_name} §c正在停止，无法重载配置文件§7（{prefix}）§c，请等待停止完成或先执行 §7{prefix} kill
       advanced_console: §e镜像服 MCDR 开启了 §7advanced_console§e，它不适用于 §7subprocess §e代理：在 Linux 上会输出多余的提示符和空行，在 Windows 上会在镜像服日志中报错。请在镜像服 MCDR 的配置文件中将它设为 §7false§e，详情见控制台
-      advanced_console_path: "镜像服 MCDR 的配置文件：{path}"
+      advanced_console_path: "镜像服 MCDR 的配置文件：§7{path}"
       terminal_unused: "§b{prefix}§f：§7'mcsm' §f和 §7'terminal' §f同时启用时，只使用 MCSM，§7'terminal' §f不生效"
     permission_denied: §b{server_name} §c操作权限不足
     console_only: §b{server_name} §c此命令仅可通过终端执行
@@ -121,7 +121,7 @@ mirror_mcsmcdr:
       auto:
         adopted: "§e已自动接管未跟踪的 §b{server_name}§e，详情见控制台"
         found: "§e发现未跟踪的 §b{server_name}§e，未自动接管，可使用 §7{prefix} recover §e接管，详情见控制台"
-        error: "§c查找未跟踪的 §b{server_name} §c时出错：{e}"
+        error: "§c查找未跟踪的 §b{server_name} §c时出错：§4{e}"
         console:
           adopted: "已自动接管启动目录中未跟踪的 {server_type}："
           found: "启动目录中有未跟踪的 {server_type}，terminal.auto_recover 为 false，未自动接管："
@@ -229,7 +229,7 @@ mirror_mcsmcdr:
       success: 正在停止
       stopped: 已停止
       not_stopped: "§c停止未完成 / §b{server_name} §f{status}"
-      close_failed: "关闭接管的终端时出错：{e}"
+      close_failed: "§c关闭接管的终端时出错：§4{e}"
       fail:
         unsupported: 当前配置文件不支持 §7stop §f命令，需要配置 §7'mcsm' §f或 §7'terminal'
         already_stopping: 进程已在退出，无需再次发送停止指令
@@ -252,19 +252,19 @@ mirror_mcsmcdr:
         task_exist: §b{server_name} §c已有正在进行中的同步任务
         target: "§c同步已取消，无法读取镜像服的 MCDR 配置文件，不能确定同步目标。请检查镜像服的 config.yml，或填写 §7'sync.target'§c。详情见控制台"
         overlap: "§c同步已取消，源路径与目标路径存在重叠。详情见控制台"
-        overlap_path: "源路径与目标路径重叠：{source} -> {target}"
+        overlap_path: "源路径与目标路径重叠：§7{source} §f-> §7{target}"
         target_overlap: "§c同步已取消，目标路径存在重叠。详情见控制台"
-        target_overlap_path: "目标路径重叠：{a} -> {b}"
+        target_overlap_path: "目标路径重叠：§7{a} §f-> §7{b}"
         missing: "§c同步已取消，同步设置中有 §b{count} §c个路径或规则不存在或不可用。详情见控制台"
         nothing: "§c同步已取消，准备同步的内容均因不存在而被跳过，没有可复制的内容。详情见控制台"
         source_unreadable: "§c同步已取消，源服务器有 §b{count} §c个要同步的目录无法读取。详情见控制台"
-        source_unreadable_path: "源目录无法读取：{path}（{reason}）"
+        source_unreadable_path: "源目录无法读取：§7{path}§f（§4{reason}§f）"
         vanished: "§c同步已中止，源服务器中要同步的路径在复制前消失，§b{server_name} §c中的内容可能不完整。详情见控制台"
-        vanished_path: "源路径在复制前消失：{path}"
+        vanished_path: "源路径在复制前消失：§7{path}"
         target_appeared: "§c同步已取消，停服期间出现可能未备份的目标目录。详情见控制台"
-        target_appeared_path: "要创建的目标目录在停服期间出现：{path}"
+        target_appeared_path: "要创建的目标目录在停服期间出现：§7{path}"
         clash: "§c同步已取消，§7'sync.extra_patterns' §c选中的路径中有 §b{count} §c个在源服务器和目标中类型（文件或目录）不同。详情见控制台"
-        clash_path: "源路径与目标路径类型不同：{source} -> {target}"
+        clash_path: "源路径与目标路径类型不同：§7{source} §f-> §7{target}"
         unsupported: §c操作失败 / §b{server_name} §c当前配置文件不支持获取运行状态，需要配置 §7'mcsm' §c或 §7'terminal'
       hint:
         running: "§f请先停止 §b{server_name} §f再进行同步"
@@ -276,16 +276,16 @@ mirror_mcsmcdr:
         fail: §c自动关闭失败，§b{server_name} §f{status}
         unloaded: "插件已卸载，同步后不再自动启动 §b{server_name}"
       success: §b{server_name} §a正在进行同步...
-      world_file: "'sync.world' 匹配到了文件而非世界目录，跳过同步；如果要同步它，请移入 'sync.extra_patterns'：{path}"
-      retained_kept: "目标目录中有被 'sync.retain_patterns' 保留的内容，将不会被源服务器的同名文件替换：{path}"
+      world_file: "§7'sync.world' §f匹配到了文件而非世界目录，跳过同步；如果要同步它，请移入 §7'sync.extra_patterns'§f：§7{path}"
+      retained_kept: "目标目录中有被 §7'sync.retain_patterns' §f保留的内容，将不会被源服务器的同名文件替换：§7{path}"
       skipped: "§e按缺失目标处理策略，跳过了 §b{count} §e个不存在或不可用的路径或规则。详情见控制台"
       missing:
-        source_world: "世界规则在 {source} 中没有选中任何目录：{pattern}"
-        extra_pattern: "额外规则在 {source} 中、世界目录以外没有匹配到任何内容：{pattern}"
-        target: "目标目录不存在：{path}"
-        target_parent: "目标目录的上级目录不存在，无法创建：{path}"
-        target_not_directory: "目标不是目录：{path}"
-        target_world: "目标中没有这个世界：{path}"
+        source_world: "世界规则在 §7{source} §f中没有选中任何目录：§7{pattern}"
+        extra_pattern: "额外规则在 §7{source} §f中、世界目录以外没有匹配到任何内容：§7{pattern}"
+        target: "目标目录不存在：§7{path}"
+        target_parent: "目标目录的上级目录不存在，无法创建：§7{path}"
+        target_not_directory: "目标不是目录：§7{path}"
+        target_world: "目标中没有这个世界：§7{path}"
       completed: §a同步完成！§f用时 §b{time}s §7/ §f{stats}
       stats:
         copied: "复制 §b{count} §f个文件"
@@ -349,7 +349,7 @@ mirror_mcsmcdr:
     disabled: §cMCSM-API 未启用
     error:
       request: "§cMCSM 请求错误，请报告管理员：§4{e}§c。详情见控制台"
-      detail: "MCSM 面板返回 [{code}]：{detail}"
+      detail: "MCSM 面板返回 [§b{code}§f]：§4{detail}"
       "400": "[400] 请求参数错误，请尝试前往 GitHub 提交 issue 以解决"
       "403": "[403] 请求权限不足，请报告服务器管理员"
       "500": "[500] 未知的服务器内部错误"
@@ -359,8 +359,8 @@ mirror_mcsmcdr:
   screen:
     error: "§cScreen 错误，请报告管理员。详情见控制台"
     missing: "§c找不到 §7screen§c：服务器未安装 screen，或启动 MCDR 时不在 PATH 中，请报告管理员。详情见控制台"
-    missing_detail: "在以下 PATH 中找不到 screen：{path}"
-    error_detail: "Screen 错误：{e}"
+    missing_detail: "在以下 PATH 中找不到 screen：§7{path}"
+    error_detail: "Screen 错误：§4{e}"
 
   process_record:
     unreadable: "§e无法读取进程记录 §7{path}§e，之前启动的镜像服不再被跟踪：§4{error}"
@@ -375,5 +375,5 @@ mirror_mcsmcdr:
     unknown_removed: "§e已从配置文件中移除 §b{count} §e个未知项，详见控制台"
   
   error.unknown: §c未知错误，请前往终端查看错误信息
-  error.check_failed: "查询 §b{server_name} §f的状态失败，继续等待到超时：{e}"
-  error.check_failed_final: "等待超时，仍无法查询 §b{server_name} §f的状态：{e}"
+  error.check_failed: "§e查询 §b{server_name} §e的状态失败，继续等待到超时：§4{e}"
+  error.check_failed_final: "§c等待超时，仍无法查询 §b{server_name} §c的状态：§4{e}"
