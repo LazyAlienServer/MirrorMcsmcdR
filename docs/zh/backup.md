@@ -61,6 +61,8 @@ sync:
 
 两个插件都使用默认配置时，不会出现警告。规则按字符串本身比较：写法不同但效果相同的规则（如 `session.lock` 与 `/session.lock`）也会警告。
 
+同步的 `ignore_patterns`、`retain_patterns` 中有以 `!` 开头的规则时，即使规则字符串与 PrimeBackup 相同，这些规则也可能让 PrimeBackup 排除的文件参与同步。插件会找出目标中这样的路径并给出警告，路径和对应的规则输出到控制台。没有以 `!` 开头的规则时不做此检查。
+
 ## 恢复
 
 - 同步前备份是镜像服 PrimeBackup 中的普通备份，没有标签，创建者为 `prime_backup:cli`，只能通过备注识别。

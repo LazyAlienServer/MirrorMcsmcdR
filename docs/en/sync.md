@@ -58,7 +58,7 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 **extra_patterns** `list`
 - Files or directories to synchronize outside the worlds, such as `config/carpet.conf` or `config/`. Paths are relative to the server directory, and a pattern is matched at any depth; matches inside a world do not count, as the worlds are up to `world`.
 - A selected directory is synchronized as a whole, like a world; a selected file is overwritten when its content differs. Paths only the target has stay as they are. Missing parent directories in the target are created.
-- When a path is a file on one side and a directory on the other, between the source server and a target, the plugin refuses the sync before stopping the mirror.
+- When a path is a file on one side and a directory on the other, between the source server and a target, the plugin refuses the sync before stopping the mirror. When this only comes about while the mirror is stopping, the plugin refuses the sync before copying.
 - When empty, nothing outside the worlds is walked. Keep what `extra_patterns` selects small: with the pre-sync backup enabled, every sync walks what is outside the worlds in the source server, and MCDR logs a warning when the walk is too slow.
 - A pattern that matches nothing is handled by `missing.extra_pattern`.
 
@@ -93,6 +93,7 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 - A target path that is a file always refuses the sync.
 - When a directory to synchronize cannot be read (e.g. no permission), the plugin refuses the sync before stopping the mirror; the paths and reasons go to the console. Only the top level of the selected worlds and directories is checked; a deeper directory that cannot be read makes the sync fail after the mirror is stopped, and the mirror may hold an incomplete copy.
 - When a path to synchronize disappears from the source server after the mirror is stopped, the sync stops and is recorded as failed. The target's copy is not emptied, but the mirror may hold an incomplete copy.
+- When a target directory that `missing.target: create` is to make has appeared while the mirror was stopping, its content may not be backed up: the plugin refuses the sync before copying and removes the empty target directories it made in this attempt.
 
 ### concurrency
 
@@ -107,6 +108,8 @@ Each entry of `world`, `extra_patterns`, `ignore_patterns` and `retain_patterns`
 **retain_patterns** `list`
 - Paths that are not synchronized, the target's own copy kept as it is, as PrimeBackup's `backup.retain_patterns`. Meant for the mirror's own settings files, such as `carpet.conf` and `pca.conf` of the `carpet` and `plus-carpet-addition(PCA)` mods (a pattern without `/` matches at any depth).
 - A path matched by both `ignore_patterns` and `retain_patterns` is retained.
+- On a case-insensitive file system (e.g. Windows, macOS), a target entry may be spelt with a different case than in the source server (e.g. `Carpet.conf`). The patterns then match against the source name or the target's actual name; a match on either applies.
+- When a path is a file in the source server and a directory in the target that holds content kept by `retain_patterns`, the plugin leaves that directory as it is, does not copy the file, and says so on the console.
 
 ### backup
 

@@ -61,6 +61,8 @@ When `!!mirror sync` is entered, the plugin compares the mirror's PrimeBackup co
 
 With the defaults of both plugins there is no warning. Patterns are compared as strings: patterns spelt differently that match the same (such as `session.lock` and `/session.lock`) are warned about as well.
 
+When the sync's `ignore_patterns` or `retain_patterns` hold patterns starting with `!`, they may bring files that PrimeBackup excludes into the sync, even if the pattern strings are the same as PrimeBackup's. The plugin finds such paths in the target and gives a warning; the paths with their patterns go to the console. Without patterns starting with `!`, this check is skipped.
+
 ## Restoring
 
 - Pre-sync backups are regular backups of the mirror's PrimeBackup, without tags, with creator `prime_backup:cli`; only the comment identifies them.

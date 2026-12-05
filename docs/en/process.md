@@ -76,7 +76,7 @@ Before adopting, the plugin lists every process in the terminal, and asks for `!
 > [!WARNING]
 > Once adopted, every process in the terminal is in the record, and `kill -f` ends them all and closes the terminal, unrelated programs in other screen windows included.
 
-When only shells are left in the terminal after the mirror server has exited, the status is `stopped`, and the plugin closes the terminal before the next `start`. Start the mirror server from the window's outermost shell, not from a nested shell (such as one started by running `bash` in the shell); otherwise the plugin may still take it for running after it exits (with `is_mcdr: true`, the status carries `MCDR process not found`), and you need `kill -f` to end it.
+When only shells are left in the terminal after the mirror server has exited, the status is `stopped`. Once a `stop` or `kill` issued by the plugin completes (including the automatic stop for a sync), the plugin closes the terminal right away; when the mirror server was stopped from its own console, the plugin closes the terminal before the next `start`. Start the mirror server from the window's outermost shell, not from a nested shell (such as one started by running `bash` in the shell); otherwise the plugin may still take it for running after it exits (with `is_mcdr: true`, the status carries `MCDR process not found`), and you need `kill -f` to end it.
 
 ## Force kill
 

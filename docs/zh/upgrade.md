@@ -42,4 +42,5 @@
 - `sync.world` 现在是 [gitignore 规则](./sync.md#规则写法)。直接书写目录名的含义不变，但区分大小写：旧版本中书写 `World` 也能同步 `world`，现在要书写实际名字，否则拒绝同步。同步时，只存在于镜像服世界中的空目录现在也会被删除；
 - `sync.world` 中名字含有 `[`、`]`、`*`、`?`、`!`、`#` 的世界，需要用 `\` 转义并书写在 YAML 单引号中，例如 `world: ['world\[1\]']`。`world/DIM-1` 这样的子路径不再选中任何内容（`world` 只选中第一层目录），请改用 `sync.extra_patterns`；
 - `sync.ignore_files` 已删除，改为 `sync.ignore_patterns` 和 `sync.retain_patterns`，旧的值不会迁移，请**手动修改**。旧版本中 `ignore_files` 里的文件（如 `carpet.conf`、`pca.conf`）会保留镜像服中原有的那份，对应现在的 `retain_patterns`；`session.lock` 默认在 `ignore_patterns` 中，镜像服中的 `session.lock` 在同步时会被删除；
-- `sync.ignore_inexistent_target_path` 已删除，改为 [`sync.missing`](./sync.md#missing)，旧的值不会迁移。旧的 `true` 对应 `missing.target: create`（现在只创建最后一级目录）；旧的 `false` 会跳过不存在的目标目录，对应 `missing.target: skip`，而新的默认值 `refuse` 会拒绝同步。
+- `sync.ignore_inexistent_target_path` 已删除，改为 [`sync.missing`](./sync.md#missing)，旧的值不会迁移。旧的 `true` 对应 `missing.target: create`（现在只创建最后一级目录）；旧的 `false` 会跳过不存在的目标目录，对应 `missing.target: skip`，而新的默认值 `refuse` 会拒绝同步；
+- 多个目标中要同步的路径相同或存在嵌套时，旧版本照常同步，新版本在停止镜像服前拒绝同步，见 [source 与 target](./sync.md#source-与-target)。
