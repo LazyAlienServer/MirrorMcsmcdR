@@ -52,11 +52,11 @@ class StatusResolver:
             state, anomaly = ServerState.RUNNING, Anomaly.ORPHAN_PROCESS
         elif evidence.server_alive or (evidence.others_alive and evidence.mcdr_alive is False):
             if not evidence.port_listening:
-                if pending is not None:
-                    state, detail = pending, pending_detail
-                elif evidence.server_listened:
+                if evidence.server_listened and (pending is None or stopping):
                     # The server closes the port while exiting, for example when stopped from its own console.
                     state, detail = ServerState.STOPPING, Detail.PORT_RELEASED
+                elif pending is not None:
+                    state, detail = pending, pending_detail
                 else:
                     # The port opens only a while after the process appears, and never for a wrong process.
                     # A server never seen listening may also be exiting, e.g. adopted after closing the port.
