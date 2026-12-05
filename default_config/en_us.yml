@@ -106,7 +106,7 @@
         # Seconds a stop may take; meanwhile the status is "stopping".
         timeout: 60
       # Longest gap in seconds between two full checks while waiting for the mirror's status to change (e.g. for it to stop before a sync, or to run after a start); a recorded process exiting, or starting or stopping to listen on the port, is checked at once.
-      check_status_interval: 5
+      check_status_interval: 3
       kill:
         require_confirm: true
       sync:

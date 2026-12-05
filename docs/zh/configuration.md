@@ -204,7 +204,7 @@ action:
   stop:
     require_confirm: true
     timeout: 60
-  check_status_interval: 5
+  check_status_interval: 3
   kill:
     require_confirm: true
   sync:

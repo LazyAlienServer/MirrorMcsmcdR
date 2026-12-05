@@ -32,7 +32,7 @@
 
 - `!!mirror execute` 改名为 `!!mirror input`，旧指令不再可用。权限配置 `command.permission.execute` 随之改为 `command.permission.input`，旧的 `execute` 会被忽略，恢复为默认值 `console`；
 - `command.action.sync.max_attempt_times` 已删除。同步自动停服后，最多等待 `command.action.stop.timeout` 秒（默认 60 秒，旧版本默认 15 秒）；
-- `command.action.sync.check_status_interval` 移到了 `command.action.check_status_interval`。旧位置的值会被忽略，恢复为默认值 `5`；
+- `command.action.sync.check_status_interval` 移到了 `command.action.check_status_interval`。旧位置的值会被忽略，恢复为默认值 `3`；
 - `command.permission.abort` 和 `command.action.abort` 已删除，它们从未对应任何指令。
 
 ### 同步

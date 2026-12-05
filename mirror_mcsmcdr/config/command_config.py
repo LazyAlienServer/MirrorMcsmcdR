@@ -55,7 +55,7 @@ class CommandActionConfig(Serializable):
     status: ActionConfig = ActionConfig()
     start: StartActionConfig = StartActionConfig()
     stop: StopActionConfig = StopActionConfig(require_confirm=True)
-    check_status_interval: int = 5
+    check_status_interval: int = 3
     kill: ActionConfig = ActionConfig(require_confirm=True)
     sync: SyncActionConfig = SyncActionConfig(require_confirm=True)
     history: HistoryActionConfig = HistoryActionConfig()

@@ -32,7 +32,7 @@ After upgrading, check the configuration file. The plugin removes the keys it do
 
 - `!!mirror execute` is renamed `!!mirror input`; the old command no longer exists. The permission key `command.permission.execute` becomes `command.permission.input`; an old `execute` key is ignored, and the default `console` applies;
 - `command.action.sync.max_attempt_times` is removed. After an automatic stop for a sync, the plugin waits up to `command.action.stop.timeout` seconds (60 by default; 15 in older versions);
-- `command.action.sync.check_status_interval` moved to `command.action.check_status_interval`. A value at the old place is ignored, and the default `5` applies;
+- `command.action.sync.check_status_interval` moved to `command.action.check_status_interval`. A value at the old place is ignored, and the default `3` applies;
 - `command.permission.abort` and `command.action.abort` are removed; no command ever used them.
 
 ### Synchronization

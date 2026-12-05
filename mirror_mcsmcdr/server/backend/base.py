@@ -110,8 +110,7 @@ class TerminalProxy(ServerBackend, ABC):
         self.listener = PortListener(terminal.port)
         self.tracker = tracker
 
-    _WATCH_SLICE = 0.25
-    _PORT_WATCH_SLICE = 1.0
+    _WATCH_SLICE = 1.0
 
     @property
     def stop_command(self) -> str:
@@ -124,17 +123,13 @@ class TerminalProxy(ServerBackend, ABC):
         if not unchanged:
             return
         listening = self.listener.listened_by(processes)
-        now = time.monotonic()
-        deadline = now + timeout
-        next_port_check = now + self._PORT_WATCH_SLICE
+        deadline = time.monotonic() + timeout
         while (remaining := deadline - time.monotonic()) > 0:
             time.sleep(min(self._WATCH_SLICE, remaining))
             if not all(process_utils.is_alive(process) for process in processes):
                 return
-            if time.monotonic() >= next_port_check:
-                if self.listener.listened_by(processes) != listening:
-                    return
-                next_port_check += self._PORT_WATCH_SLICE
+            if self.listener.listened_by(processes) != listening:
+                return
 
     @property
     def _console_readers(self) -> frozenset[Role]:
