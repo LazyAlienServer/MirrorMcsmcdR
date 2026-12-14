@@ -1,4 +1,4 @@
-from typing import Dict, List, Literal
+from typing import List, Literal
 from mcdreforged.api.all import Serializable
 from mirror_mcsmcdr.config.command_config import CommandConfig
 from mirror_mcsmcdr.config.proxy_config import MCSMConfig, TerminalConfig
@@ -16,6 +16,3 @@ class MirrorConfig(Serializable):
     sync: SynchronizationConfig = SynchronizationConfig()
     command: CommandConfig = CommandConfig()
     display: DisplayConfig = DisplayConfig()
-
-class MultiMirrorConfig(Dict[str, MirrorConfig]):
-    pass

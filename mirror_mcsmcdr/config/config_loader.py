@@ -2,7 +2,7 @@ from mcdreforged.api.all import PluginServerInterface, RTextBase, RTextList
 from copy import deepcopy
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from mirror_mcsmcdr.config.mirror_config import MirrorConfig, MultiMirrorConfig
+from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
