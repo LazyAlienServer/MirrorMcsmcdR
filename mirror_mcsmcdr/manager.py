@@ -361,17 +361,22 @@ class MirrorManager:
 
         if not self._check_permission(runtime, source, command):
             return
+        if not confirmable:
+            action(runtime)
+            return
+
         action_config = runtime.config.command.action
         # input and log have no action config.
-        must_confirm = confirmable and action_config.requires_confirm(command)
-        if checked is not None and (must_confirm or (confirmable and confirm_if is not None)) and not self._precheck(runtime, source, command, checked, retry):
-            return
-        if confirmable and confirm_if is not None:
+        must_confirm = action_config.requires_confirm(command)
+        if checked is not None and (must_confirm or confirm_if is not None):
+            if not self._precheck(runtime, source, command, checked, retry):
+                return
+        if confirm_if is not None:
             forced = confirm_if(runtime)
             if forced is None:
                 return
             must_confirm = must_confirm or forced
-        if confirmable and must_confirm:
+        if must_confirm:
             self.confirmations.request(
                 operator,
                 command,
