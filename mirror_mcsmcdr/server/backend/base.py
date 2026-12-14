@@ -360,6 +360,16 @@ class TerminalProxy(ServerBackend, ABC):
         """Kill the targets of a forced kill and return the errors; a subclass adds the cleanup its console needs."""
         return self._kill_all(process for _, process in targets.processes)
 
+    def _try_kill(self, result: ActionResult) -> Optional[ActionResult]:
+        """Return None when the backend must end MCDR without console input."""
+        if not self.is_mcdr:
+            return self._kill_recorded(result)
+        if not result.snapshot.evidence.endpoint_alive:
+            return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
+        if result.snapshot.evidence.port_listening and result.snapshot.can_send_input():
+            return self._send_console(result, "!!MCDR server kill")
+        return None
+
     def _kill_recorded(self, result: ActionResult) -> ActionResult:
         """
         End the recorded processes of a plain server, for an ordinary kill.

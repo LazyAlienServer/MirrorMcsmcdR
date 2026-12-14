@@ -107,12 +107,9 @@ class LinuxProxy(TerminalProxy):
         return True
 
     def _kill(self, result: ActionResult) -> ActionResult:
-        if not self.is_mcdr:
-            return self._kill_recorded(result)
-        if not result.snapshot.evidence.endpoint_alive:
-            return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
-        if result.snapshot.evidence.port_listening and result.snapshot.can_send_input():
-            return self._send_console(result, "!!MCDR server kill")
+        decision = self._try_kill(result)
+        if decision is not None:
+            return decision
         view = self.tracker.observe(self.listener)
         if view.record is not None and view.record.adoption is not None and not view.record.adoption.owned:
             # A session adopted without the mirror's terminal is not the plugin's to close.

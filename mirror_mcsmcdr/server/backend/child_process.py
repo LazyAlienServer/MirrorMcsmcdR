@@ -82,12 +82,9 @@ class SubprocessProxy(TerminalProxy):
         return False
 
     def _kill(self, result: ActionResult) -> ActionResult:
-        if not self.is_mcdr:
-            return self._kill_recorded(result)
-        if not result.snapshot.evidence.endpoint_alive:
-            return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
-        if result.snapshot.evidence.port_listening and result.snapshot.can_send_input():
-            return self._send_console(result, "!!MCDR server kill")
+        decision = self._try_kill(result)
+        if decision is not None:
+            return decision
         # Before the port opens, MCDR may not read its console yet.
         self._reap()
         return result
