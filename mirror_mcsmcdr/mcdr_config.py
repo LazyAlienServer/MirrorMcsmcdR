@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 # mcdreforged core_constant.CONFIG_FILE_PATH: what MCDR reads unless --config names another file.
 CONFIG_FILE = "config.yml"
@@ -27,7 +28,7 @@ def read_mcdr_config(path: Path) -> dict[str, Any]:
     try:
         with path.open("r", encoding="utf8") as file:
             data = YAML(typ="safe").load(file)
-    except Exception as e:
+    except (OSError, UnicodeDecodeError, YAMLError) as e:
         raise MCDRConfigError(path, e) from e
     if not isinstance(data, dict):
         raise MCDRConfigError(path, None)
