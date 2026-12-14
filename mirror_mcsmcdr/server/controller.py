@@ -187,10 +187,11 @@ class ServerController:
                     self._set_intent(Intent(action, time.monotonic() + self._timeouts[action]))
             return result
 
-    def forcekill_targets(self) -> Optional[KillTargets]:
-        """Return what a forced kill would end; None if no backend can tell."""
+    def forcekill_targets(self) -> KillTargets:
+        """Return targets after a successful forcekill precheck."""
         terminal = self._terminal()
-        return terminal.forcekill_targets() if terminal is not None else None
+        assert terminal is not None
+        return terminal.forcekill_targets()
 
     def close_terminal(self) -> list[Exception]:
         """

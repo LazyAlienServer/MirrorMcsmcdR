@@ -839,9 +839,6 @@ class MirrorManager:
         """
         with self._report_api_error(source):
             targets = runtime.controller.forcekill_targets()
-            if targets is None:
-                # The kill itself reports that it is unsupported.
-                return False
             outcome = "unreadable_listener" if targets.unreadable else None if targets.processes else "no_target"
             if outcome is not None:
                 prompt = self.rtr(f"command.outcome.{outcome}", title=False)
