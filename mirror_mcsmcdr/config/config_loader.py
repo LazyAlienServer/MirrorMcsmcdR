@@ -1,6 +1,7 @@
 from mcdreforged.api.all import PluginServerInterface, RTextBase, RTextList
 from copy import deepcopy
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from mirror_mcsmcdr.config.mirror_config import MirrorConfig, MultiMirrorConfig
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE
 from ruamel.yaml import YAML
@@ -213,8 +214,13 @@ class MultiConfigLoader:
 
     def _save(self, yaml: YAML, data: Union[CommentedMap, dict]) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.config_path.open('w', encoding='utf8', newline='\n') as file:
-            yaml.dump(data, file)
+        temp = NamedTemporaryFile("w", dir=self.config_path.parent, encoding="utf8", newline="\n", delete=False)
+        try:
+            with temp:
+                yaml.dump(data, temp)
+            os.replace(temp.name, self.config_path)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
 
     @classmethod
     def _inherit(cls, parent: dict, child: Optional[dict]) -> dict:
