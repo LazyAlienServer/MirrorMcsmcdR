@@ -166,12 +166,14 @@ class MultiConfigLoader:
         lang = self.server.get_mcdr_language()
         template_name = f'{self.DEFAULT_CONFIG_DIR}/{lang}.yml'
         try:
-            with self.server.open_bundled_file(template_name) as file:
-                return yaml.load(_lf(file.read()))
-        except (FileNotFoundError, OSError):
+            file = self.server.open_bundled_file(template_name)
+        except (FileNotFoundError, KeyError):
+            if lang == self.DEFAULT_LANGUAGE:
+                raise
             fallback_name = f'{self.DEFAULT_CONFIG_DIR}/{self.DEFAULT_LANGUAGE}.yml'
-            with self.server.open_bundled_file(fallback_name) as file:
-                return yaml.load(_lf(file.read()))
+            file = self.server.open_bundled_file(fallback_name)
+        with file:
+            return yaml.load(_lf(file.read()))
 
     def _load_user_config(self) -> tuple[dict[str, dict], Optional[Path]]:
         """
