@@ -338,6 +338,8 @@ mirror_mcsmcdr:
           unbacked: "§b{server_name} §f的同步前备份：§e同步规则 §7'{pattern}' §e让 §b{count} §e个已有文件重新参与同步，但其 §3PrimeBackup §e不备份它们，被覆盖后无法从备份恢复：§7{paths}"
     
     history:
+      read_failed: §c读取同步历史失败
+      write_failed: §c保存同步历史失败
       record:
         success: "§e[{time}] §b{operator} §a成功 §7| §f耗时：§b{duration}s"
         stats: " §7| §f{stats}"

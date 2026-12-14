@@ -909,7 +909,13 @@ class MirrorManager:
         self._run_command("history", source, lambda runtime: self._history(runtime, source, context))
 
     def _history(self, runtime: MirrorRuntime, source: CommandSource, context: CommandContext) -> None:
-        page = Page(runtime.history.read(), PAGE_SIZE, f"{self.command_prefix} history")
+        try:
+            records = runtime.history.read()
+        except OSError as e:
+            self.server.logger.error(e, exc_info=e)
+            source.reply(self.rtr("command.history.read_failed"))
+            return
+        page = Page(records, PAGE_SIZE, f"{self.command_prefix} history")
         page.set_page_index(context)
         for record in page.get_items_on_page():
             source.reply(self._get_history_rtext(record))

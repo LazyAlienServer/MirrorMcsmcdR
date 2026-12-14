@@ -155,7 +155,11 @@ class SyncWorkflow:
             record = SyncRecord(started_at, operator, SyncStatus.FAILED, exception=_shown_reason(e), backup_id=backup_id)
         finally:
             if record is not None:
-                runtime.history.append(record)
+                try:
+                    runtime.history.append(record)
+                except OSError as e:
+                    self._server.logger.error(e, exc_info=e)
+                    self._server.broadcast(self._tr("command.history.write_failed"))
 
     def _targets(self, runtime: MirrorRuntime) -> list[str]:
         """

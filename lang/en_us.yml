@@ -338,6 +338,8 @@ mirror_mcsmcdr:
           unbacked: "Pre-sync backup of §b{server_name}§f: §ethe sync pattern §7'{pattern}'§e brings §b{count}§e existing file(s) back into the sync, but its §3PrimeBackup§e does not back them up; once overwritten they cannot be restored from the backup: §7{paths}"
     
     history:
+      read_failed: §cCould not read synchronization history
+      write_failed: §cCould not save synchronization history
       record:
         success: "§e[{time}] §b{operator} §aSuccess §7| §fTime taken: §b{duration}s"
         stats: " §7| §f{stats}"

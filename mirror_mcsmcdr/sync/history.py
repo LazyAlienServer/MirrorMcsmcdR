@@ -158,17 +158,17 @@ class SyncHistory:
             os.replace(temp_path, self.path)
 
     def _read_unlocked(self) -> list[Any]:
-        """Return the stored entries; an unreadable file is moved aside to ``.json.broken``. The caller holds the lock."""
-        if not self.path.exists():
-            return []
+        """Move corrupt history aside before starting over. The caller holds the lock."""
         try:
-            with self.path.open("r", encoding="utf-8") as file:
-                history = json.load(file)
-            return history if isinstance(history, list) else []
-        except (OSError, json.JSONDecodeError):
-            broken_path = self.path.with_suffix(".json.broken")
-            try:
-                os.replace(self.path, broken_path)
-            except OSError:
-                pass
+            file = self.path.open("r", encoding="utf-8")
+        except FileNotFoundError:
             return []
+        with file:
+            try:
+                history = json.load(file)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                history = None
+        if isinstance(history, list):
+            return history
+        os.replace(self.path, self.path.with_suffix(".json.broken"))
+        return []
