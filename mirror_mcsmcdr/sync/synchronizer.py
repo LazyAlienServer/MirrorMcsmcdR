@@ -79,22 +79,17 @@ class ClassicWorldSynchronizer:
         self.concurrency = concurrency
     
 
-    def _get_md5(self, filename: str) -> bytes:
-        """Return the xxHash128 digest of a file (not MD5, despite the name)."""
-        m = xxhash.xxh128()
+    @staticmethod
+    def _file_digest(filename: str) -> bytes:
+        digest = xxhash.xxh128()
         with open(filename, "rb") as file:
-            data = file.read(1000000)
-            m.update(data)
-            while data:
-                data = file.read(1000000)
-                m.update(data)
-            file.close()
-        return m.digest()
-
+            while chunk := file.read(1_000_000):
+                digest.update(chunk)
+        return digest.digest()
 
     def _copy_if_changed(self, src_file: str, dst_file: str) -> bool:
         """Copy a file unless the destination has the same content; return whether it copied."""
-        if os.path.exists(dst_file) and self._get_md5(src_file) == self._get_md5(dst_file):
+        if os.path.exists(dst_file) and self._file_digest(src_file) == self._file_digest(dst_file):
             return False
         shutil.copyfile(src_file, dst_file)
         return True
