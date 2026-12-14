@@ -595,7 +595,7 @@ class MirrorManager:
         def failed(snapshot: StatusSnapshot) -> bool:
             # A panel may still report stopped right after the start request, and unknown while busy.
             if snapshot.evidence.panel_state is not None:
-                return bool(snapshot.anomalies)
+                return False
             return snapshot.state in (ServerState.STOPPED, ServerState.UNKNOWN) or bool(snapshot.anomalies)
 
         timeout = runtime.config.command.action.start.timeout
