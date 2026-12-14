@@ -13,7 +13,7 @@ from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
 from mirror_mcsmcdr.sync.backup import BackupError, BackupUnavailable, BackupWarning, MirrorBackup, ResolvedBackup
-from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, render, rtr, stats_text, status_key
+from mirror_mcsmcdr.text_utils import detail_lines, help_msg, rejection_lines, render, report_close_errors, rtr, stats_text, status_key
 from mirror_mcsmcdr.server import REQUEST_ERRORS, Action, MCSManagerProxyError, Origin, ProcessIdentity, ProcessInfo, ProcessTracker, RecoverOutcome, RecoverResult, Reviewed, ScreenError, ScreenMissing, ServerState, StatusSnapshot, WaitEnd, WaitResult
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus
 from mirror_mcsmcdr.command_utils.page_utils import Page
@@ -663,14 +663,7 @@ class MirrorManager:
             )
             # A newer action owns the terminal now (a start closes it itself); a retired runtime must not touch it.
             if waited.end is WaitEnd.REACHED and state is ServerState.STOPPED and not superseded():
-                # A terminal adopted whole stays open after the mirror ends.
-                try:
-                    close_errors = runtime.controller.close_terminal()
-                except ScreenError as error:
-                    # Raised while looking at the terminal; the mirror has stopped all the same.
-                    close_errors = [error]
-                for close_error in close_errors:
-                    self.server.logger.warning(self.rtr("command.stop.close_failed", title=False, e=close_error))
+                report_close_errors(self.server, self.rtr, runtime.controller.close_terminal())
                 # A mirror outside the record shows only in a scan, too slow for every check.
                 try:
                     scanned = runtime.controller.status(scan=True)

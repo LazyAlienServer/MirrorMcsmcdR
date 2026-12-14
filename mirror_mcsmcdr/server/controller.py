@@ -13,6 +13,7 @@ from mirror_mcsmcdr.server.resolver import StatusResolver
 from mirror_mcsmcdr.server.status import Evidence, Origin, ProcessInfo, ServerState, StatusSnapshot
 from mirror_mcsmcdr.server.system_utils import process_utils
 from mirror_mcsmcdr.server.system_utils.process_utils import ProcessIdentity
+from mirror_mcsmcdr.server.system_utils.screen_utils import ScreenError
 
 
 class WaitEnd(Enum):
@@ -202,7 +203,12 @@ class ServerController:
         """
         with self._action_lock:
             terminal = self._terminal()
-            return terminal.close_terminal() if terminal is not None else []
+            if terminal is None:
+                return []
+            try:
+                return terminal.close_terminal()
+            except ScreenError as error:
+                return [error]
 
     def recover(self, pid: Optional[int], dry_run: bool = False, shown: Optional[Reviewed] = None, full: bool = False) -> RecoverResult:
         """

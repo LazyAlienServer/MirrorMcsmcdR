@@ -14,8 +14,8 @@ from mirror_mcsmcdr.runtime import MirrorRuntime, sync_source, sync_targets
 from mirror_mcsmcdr.sync.history import SyncRecord, SyncStatus, TextRef
 from mirror_mcsmcdr.sync.backup import BackupError, BackupFailed, BackupUnavailable, MirrorBackup
 from mirror_mcsmcdr.sync.synchronizer import MissingPath, PathsClash, SourceVanished, SyncPlan, TargetAppeared
-from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, render, stats_text, status_key
-from mirror_mcsmcdr.server import Action, ScreenError, ServerState, StatusSnapshot, WaitEnd
+from mirror_mcsmcdr.text_utils import Translator, detail_lines, refusal_lines, render, report_close_errors, stats_text, status_key
+from mirror_mcsmcdr.server import Action, ServerState, StatusSnapshot, WaitEnd
 
 
 class _SyncRefused(Exception):
@@ -282,13 +282,7 @@ class SyncWorkflow:
                 if restart:
                     on_server_stopped()
                 # A terminal adopted whole stays open after the mirror ends; a manual start in it would race the copy.
-                try:
-                    errors = controller.close_terminal()
-                except ScreenError as error:
-                    # Raised while looking at the terminal; the mirror has stopped all the same.
-                    errors = [error]
-                for close_error in errors:
-                    self._server.logger.warning(self._tr("command.stop.close_failed", title=False, e=close_error))
+                report_close_errors(self._server, self._tr, controller.close_terminal())
                 return True
         self._server.broadcast(self._tr("command.sync.auto_restart.fail", status=self._tr(status_key(snapshot), title=False)))
         for line in detail_lines(self._tr, snapshot):

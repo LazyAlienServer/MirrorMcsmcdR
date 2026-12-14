@@ -14,6 +14,11 @@ class Translator(Protocol):
         ...
 
 
+def report_close_errors(server: ServerInterface, tr: Translator, errors: list[Exception]) -> None:
+    for error in errors:
+        server.logger.warning(tr("command.stop.close_failed", title=False, e=error))
+
+
 def rtr(key: str, title: bool = True, **kwargs: Any) -> RTextBase:
     """
     Translate ``key`` within this plugin's translations.
