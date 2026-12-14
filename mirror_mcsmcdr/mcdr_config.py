@@ -12,11 +12,12 @@ CONFIG_FILE = "config.yml"
 class MCDRConfigError(Exception):
     """The mirror's MCDR config cannot be used."""
 
-    def __init__(self, path: Path, error: Optional[Exception]) -> None:
-        """:param error: Why the file cannot be read; None if it was read but holds no mapping."""
-        super().__init__(f"{path}: {error if error is not None else 'not a mapping'}")
+    def __init__(self, path: Path, error: Optional[Exception], *, option: str = "/") -> None:
+        invalid = "not a mapping" if option == "/" else f"invalid option: {option}"
+        super().__init__(f"{path}: {error if error is not None else invalid}")
         self.path = path
         self.error = error
+        self.option = option
 
 
 def read_mcdr_config(path: Path) -> dict[str, Any]:

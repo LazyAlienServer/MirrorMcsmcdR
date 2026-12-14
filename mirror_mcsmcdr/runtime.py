@@ -30,7 +30,7 @@ def sync_targets(config: MirrorConfig) -> list[str]:
     config_path = Path(config.root_path) / CONFIG_FILE
     working_directory = read_mcdr_config(config_path).get("working_directory", "server")
     if not isinstance(working_directory, str):
-        raise MCDRConfigError(config_path, None)
+        raise MCDRConfigError(config_path, None, option="working_directory")
     return [os.path.join(config.root_path, working_directory)]
 
 

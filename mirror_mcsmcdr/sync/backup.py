@@ -83,7 +83,7 @@ class BackupUnavailable(BackupError):
     def from_mcdr_config(cls, error: MCDRConfigError) -> "BackupUnavailable":
         """Make the error for a mirror MCDR config that cannot be read or holds something MCDR does not accept."""
         if error.error is None:
-            return cls("mcdr_config_invalid", path=str(error.path), option="/")
+            return cls("mcdr_config_invalid", path=str(error.path), option=error.option)
         return cls("mcdr_config_unreadable", path=str(error.path), error=str(error.error))
 
 
