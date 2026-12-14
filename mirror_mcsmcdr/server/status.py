@@ -21,12 +21,6 @@ class Anomaly(Enum):
     MCDR_MISSING = "mcdr_missing"
 
 
-class Capability(Enum):
-    TERMINAL_LAUNCH = "terminal_launch"
-    CONSOLE_INPUT = "console_input"
-    TREE_KILL = "tree_kill"
-
-
 class Detail(Enum):
     """Why the status is what it is; every status except a plain running or stopped one has a detail."""
 
@@ -124,21 +118,12 @@ class StatusSnapshot:
         """Whether the files of the mirror may be changed, because nothing of it is running."""
         return self.is_exactly(ServerState.STOPPED)
 
-    def capabilities(self) -> frozenset[Capability]:
-        """What the plugin can do with the processes it launched, as far as the terminal backend observed them."""
+    def can_send_input(self) -> bool:
         evidence = self.evidence
         if evidence.port_listening is None:
-            # No backend looked at the processes the plugin launched.
-            return frozenset()
-        capabilities = set()
-        if self.is_exactly(ServerState.STOPPED):
-            capabilities.add(Capability.TERMINAL_LAUNCH)
+            return False
         console_reader = evidence.mcdr_alive if evidence.mcdr_alive is not None else evidence.server_alive
-        if evidence.endpoint_alive and console_reader:
-            capabilities.add(Capability.CONSOLE_INPUT)
-        if evidence.members_alive:
-            capabilities.add(Capability.TREE_KILL)
-        return frozenset(capabilities)
+        return bool(evidence.endpoint_alive and console_reader)
 
     @property
     def label(self) -> str:

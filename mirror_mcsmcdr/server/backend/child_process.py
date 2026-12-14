@@ -10,7 +10,6 @@ from mcdreforged.api.all import RText, ServerInterface
 from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, TerminalProxy
-from mirror_mcsmcdr.server.status import Capability
 from mirror_mcsmcdr.server.tracker import ProcessRecord, ProcessTracker, TreeView
 
 
@@ -87,7 +86,7 @@ class SubprocessProxy(TerminalProxy):
             return self._kill_recorded(result)
         if not result.snapshot.evidence.endpoint_alive:
             return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
-        if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
+        if result.snapshot.evidence.port_listening and result.snapshot.can_send_input():
             return self._send_console(result, "!!MCDR server kill")
         # Before the port opens, MCDR may not read its console yet.
         self._reap()

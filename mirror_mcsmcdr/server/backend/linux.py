@@ -6,7 +6,6 @@ import psutil
 from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, TerminalProxy
-from mirror_mcsmcdr.server.status import Capability
 from mirror_mcsmcdr.server.system_utils import process_utils
 from mirror_mcsmcdr.server.system_utils.screen_utils import Screen, ScreenError
 from mirror_mcsmcdr.server.tracker import Adoption, ProcessRecord, ProcessTracker, TreeView
@@ -112,7 +111,7 @@ class LinuxProxy(TerminalProxy):
             return self._kill_recorded(result)
         if not result.snapshot.evidence.endpoint_alive:
             return result.reject(ActionResult.Outcome.FORCE_REQUIRED)
-        if result.snapshot.evidence.port_listening and Capability.CONSOLE_INPUT in result.snapshot.capabilities():
+        if result.snapshot.evidence.port_listening and result.snapshot.can_send_input():
             return self._send_console(result, "!!MCDR server kill")
         view = self.tracker.observe(self.listener)
         if view.record is not None and view.record.adoption is not None and not view.record.adoption.owned:
