@@ -1,5 +1,5 @@
 from mcdreforged.api.all import Serializable
-from typing import List, Literal, Union
+from typing import Literal, Union
 
 class BackupConfig(Serializable):
     enable: bool = False
@@ -14,12 +14,12 @@ class MissingConfig(Serializable):
     extra_pattern: Literal["skip", "refuse"] = "skip"
 
 class SynchronizationConfig(Serializable):
-    world: List[str] = ["world"]
-    extra_patterns: List[str] = []
+    world: list[str] = ["world"]
+    extra_patterns: list[str] = []
     source: str = ""
-    target: Union[List[str], str] = []
+    target: Union[list[str], str] = []
     missing: MissingConfig = MissingConfig()
     concurrency: int = 4
-    ignore_patterns: List[str] = ["session.lock"]
-    retain_patterns: List[str] = []
+    ignore_patterns: list[str] = ["session.lock"]
+    retain_patterns: list[str] = []
     backup: BackupConfig = BackupConfig()

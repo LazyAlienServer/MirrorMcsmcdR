@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import TYPE_CHECKING, Any, List, Union
+from typing import TYPE_CHECKING, Generic, TypeVar, Union
 
 from mcdreforged.api.all import CommandContext, RAction, RTextList
 
@@ -7,6 +7,8 @@ from mirror_mcsmcdr.text_utils import rtr
 
 if TYPE_CHECKING:
     from mcdreforged.api.all import RTextBase
+
+T = TypeVar("T")
 
 
 class PageValidationError(Enum):
@@ -16,10 +18,10 @@ class PageValidationError(Enum):
     NO_DATA = "nodata"
 
 
-class Page:
+class Page(Generic[T]):
     """A list of items split into pages, with a clickable page bar."""
 
-    def __init__(self, items: List[Any], page_size: int, command: str) -> None:
+    def __init__(self, items: list[T], page_size: int, command: str) -> None:
         """
         :param command: The command that shows a page when given its number.
         :raises ValueError: ``page_size`` is not positive.
@@ -49,7 +51,7 @@ class Page:
         self.current_page = page
         return True
 
-    def get_items_on_page(self) -> List[Any]:
+    def get_items_on_page(self) -> list[T]:
         if isinstance(self.current_page, PageValidationError):
             return []
         start = (self.current_page - 1) * self.page_size

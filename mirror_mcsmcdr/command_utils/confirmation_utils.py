@@ -1,5 +1,5 @@
 from threading import Lock, Timer
-from typing import Callable, Dict, Optional
+from typing import Callable, Optional
 
 from mcdreforged.api.all import CommandSource
 
@@ -27,7 +27,7 @@ class ConfirmationManager:
     def __init__(self, on_timeout: Callable[[ConfirmationTask], None]) -> None:
         """:param on_timeout: Called from the timer thread with a task that expired."""
         self.on_timeout = on_timeout
-        self.tasks: Dict[str, ConfirmationTask] = {}
+        self.tasks: dict[str, ConfirmationTask] = {}
         self._lock = Lock()
 
     def request(self, operator: str, action: str, source: CommandSource, callback: Callable[[], object], timeout: float) -> None:
