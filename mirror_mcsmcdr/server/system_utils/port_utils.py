@@ -1,4 +1,4 @@
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 import psutil
 
@@ -18,18 +18,11 @@ class PortListener:
         A listener owned by another user usually has an unreadable pid, so the port is free only if this is empty.
         """
         try:
-            found = [(connection, connection.pid) for connection in psutil.net_connections(kind="tcp")]
+            connections = psutil.net_connections(kind="tcp")
         except psutil.AccessDenied:
             # On macOS only root sees the sockets of the whole system; the sockets of this user's processes remain readable.
-            found = []
-            for process in process_utils.all_processes():
-                try:
-                    # psutil before 6 names this method connections().
-                    list_connections = getattr(process, "net_connections", None) or process.connections
-                    found += [(connection, process.pid) for connection in list_connections(kind="tcp")]
-                except psutil.Error:
-                    pass
-        return {pid for connection, pid in found if connection.status == psutil.CONN_LISTEN and connection.laddr and connection.laddr.port == self.port}
+            return {process.pid for process in process_utils.all_processes() if self._listens(process)}
+        return {connection.pid for connection in connections if self._matches(connection)}
 
     def listened_by(self, processes: Iterable[psutil.Process]) -> bool:
         """
@@ -38,15 +31,15 @@ class PortListener:
         Much cheaper than :meth:`owners` on Linux, which maps every socket on the machine to its process.
         A process whose sockets cannot be read counts as not listening.
         """
-        for process in processes:
-            try:
-                # psutil before 6 names this method connections().
-                list_connections = getattr(process, "net_connections", None) or process.connections
-                if any(
-                    connection.status == psutil.CONN_LISTEN and connection.laddr and connection.laddr.port == self.port
-                    for connection in list_connections(kind="tcp")
-                ):
-                    return True
-            except psutil.Error:
-                pass
-        return False
+        return any(self._listens(process) for process in processes)
+
+    def _listens(self, process: psutil.Process) -> bool:
+        try:
+            # psutil before 6 names this method connections().
+            connections = getattr(process, "net_connections", None) or process.connections
+            return any(self._matches(connection) for connection in connections(kind="tcp"))
+        except psutil.Error:
+            return False
+
+    def _matches(self, connection: Any) -> bool:
+        return connection.status == psutil.CONN_LISTEN and bool(connection.laddr) and connection.laddr.port == self.port
