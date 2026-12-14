@@ -11,7 +11,7 @@ from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import KillTargets, TerminalProxy
 from mirror_mcsmcdr.server.status import Capability
-from mirror_mcsmcdr.server.tracker import ProcessTracker, TreeView
+from mirror_mcsmcdr.server.tracker import ProcessRecord, ProcessTracker, TreeView
 
 
 class SubprocessProxy(TerminalProxy):
@@ -36,10 +36,10 @@ class SubprocessProxy(TerminalProxy):
         """Whether the child process this proxy launched is still running."""
         return self.process is not None and self.process.poll() is None
 
-    def _endpoint_alive(self, view: TreeView) -> bool:
+    def _endpoint_alive(self, view: TreeView, record: ProcessRecord) -> bool:
         # Only the proxy that launched the child holds its pipes.
         process = self.process
-        return view.root_alive and process is not None and view.record is not None and process.pid == view.record.root.pid
+        return view.root_alive and process is not None and process.pid == record.root.pid
 
     def _launch(self, result: ActionResult) -> ActionResult:
         if self.alive:

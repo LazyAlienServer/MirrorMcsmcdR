@@ -90,7 +90,7 @@ class LinuxProxy(TerminalProxy):
         session = next((parent for parent in process.parents() if parent.pid == adoption.session_pid), None)
         return (session, replace(adoption, owned=True)) if session is not None else None
 
-    def _endpoint_alive(self, view: TreeView) -> bool:
+    def _endpoint_alive(self, view: TreeView, record: ProcessRecord) -> bool:
         return view.root_alive and bool(view.console)
 
     def _launch(self, result: ActionResult) -> ActionResult:

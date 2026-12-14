@@ -167,7 +167,7 @@ class TerminalProxy(ServerBackend, ABC):
         view = self.tracker.observe(self.listener, self._console_exists)
         record = view.record
         if (
-            record is None or record.backend != self.name or not self._endpoint_alive(view)
+            record is None or record.backend != self.name or not self._endpoint_alive(view, record)
             or not view.alive(*self._console_readers) or not self._type(view, command)
         ):
             return result.reject(ActionResult.Outcome.CONSOLE_INPUT_FAILED)
@@ -201,7 +201,7 @@ class TerminalProxy(ServerBackend, ABC):
             server_listened=any(live.member.listened for live in view.members),
             others_alive=others_alive,
             wrapper_alive=view.alive(Role.WRAPPER),
-            endpoint_alive=view.record is not None and view.record.backend == self.name and self._endpoint_alive(view),
+            endpoint_alive=view.record is not None and view.record.backend == self.name and self._endpoint_alive(view, view.record),
             terminal_adopted=self._terminal_adopted(view.record),
             port=self.listener.port,
             mcdr_process=process_utils.describe(mcdr.process, origin) if mcdr is not None else None,
@@ -237,8 +237,8 @@ class TerminalProxy(ServerBackend, ABC):
         return None
 
     @abstractmethod
-    def _endpoint_alive(self, view: TreeView) -> bool:
-        """Whether the console of the launch in ``view.record`` still exists; this backend made that launch."""
+    def _endpoint_alive(self, view: TreeView, record: ProcessRecord) -> bool:
+        """Whether the console of this backend's recorded launch still exists."""
 
     @abstractmethod
     def _launch(self, result: ActionResult) -> ActionResult:

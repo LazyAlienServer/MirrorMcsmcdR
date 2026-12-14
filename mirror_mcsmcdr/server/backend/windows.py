@@ -6,7 +6,7 @@ import psutil
 from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.backend.base import TerminalProxy
 from mirror_mcsmcdr.server.system_utils.console_utils import console_processes, has_console, send_console_command
-from mirror_mcsmcdr.server.tracker import Adoption, TreeView
+from mirror_mcsmcdr.server.tracker import Adoption, ProcessRecord, TreeView
 
 
 class WindowsProxy(TerminalProxy):
@@ -15,9 +15,9 @@ class WindowsProxy(TerminalProxy):
     name = "windows"
     supports = frozenset(Action)
 
-    def _endpoint_alive(self, view: TreeView) -> bool:
+    def _endpoint_alive(self, view: TreeView, record: ProcessRecord) -> bool:
         # A launched console lives as long as its cmd.exe; an adopted mirror's console as long as its root.
-        adoption = view.record.adoption if view.record is not None else None
+        adoption = record.adoption
         return view.root_alive and (adoption is None or adoption.console == "windows")
 
     def _console_of(self, process: psutil.Process) -> Adoption:
