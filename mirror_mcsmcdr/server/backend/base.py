@@ -12,10 +12,8 @@ from mirror_mcsmcdr.server.action import Action, ActionResult
 from mirror_mcsmcdr.server.status import Evidence, Origin, ProcessInfo, ServerState
 from mirror_mcsmcdr.server.system_utils import process_utils
 from mirror_mcsmcdr.server.system_utils.port_utils import PortListener
+from mirror_mcsmcdr.server.system_utils.process_utils import ProcessIdentity
 from mirror_mcsmcdr.server.tracker import Adoption, ProcessRecord, ProcessTracker, Role, TreeView
-
-# The start token tells the process apart from a later one that reuses the pid.
-ProcessIdentity = tuple[int, str]
 
 
 class ServerBackend(ABC):
@@ -85,13 +83,7 @@ class KillTargets:
 
     def identities(self) -> frozenset[ProcessIdentity]:
         """Return the identities of the targets; processes that have exited or cannot be read are left out."""
-        found = set()
-        for _, process in self.processes:
-            try:
-                found.add((process.pid, process_utils.start_token(process)))
-            except psutil.Error:
-                pass
-        return frozenset(found)
+        return process_utils.identities(process for _, process in self.processes)
 
 
 class TerminalProxy(ServerBackend, ABC):

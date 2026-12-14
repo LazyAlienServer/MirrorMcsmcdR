@@ -8,10 +8,11 @@ from typing import Callable, Optional, Sequence
 import psutil
 
 from mirror_mcsmcdr.server.action import TERMINATIONS, Action, ActionResult, Intent
-from mirror_mcsmcdr.server.backend.base import KillTargets, ProcessIdentity, ServerBackend, TerminalProxy
+from mirror_mcsmcdr.server.backend.base import KillTargets, ServerBackend, TerminalProxy
 from mirror_mcsmcdr.server.resolver import StatusResolver
 from mirror_mcsmcdr.server.status import Evidence, Origin, ProcessInfo, ServerState, StatusSnapshot
 from mirror_mcsmcdr.server.system_utils import process_utils
+from mirror_mcsmcdr.server.system_utils.process_utils import ProcessIdentity
 
 
 class WaitEnd(Enum):
@@ -250,7 +251,7 @@ class ServerController:
                 root, adoption = process, None
                 if full:
                     located = terminal.terminal_of(process)
-                    if shown is not None and (located is None or _identity(located[0]) != shown.root):
+                    if shown is not None and (located is None or process_utils.identity(located[0]) != shown.root):
                         # The terminal shown has closed, and the MCDR now runs in another one or in none.
                         return RecoverResult(RecoverOutcome.GONE, found, picked)
                     if located is None:
@@ -262,12 +263,12 @@ class ServerController:
                     return RecoverResult(RecoverOutcome.HOST_INSIDE, found, picked)
                 if not terminal.holds_port(tree):
                     return RecoverResult(RecoverOutcome.FOREIGN_LISTENER, found, picked)
-                identities = _identities(tree) if full else frozenset()
+                identities = process_utils.identities(tree) if full else frozenset()
                 # Processes shown that have exited since are no reason to refuse, as for a forced kill.
                 if shown is not None and not identities <= shown.tree:
                     return RecoverResult(RecoverOutcome.CHANGED, found, picked)
                 if dry_run:
-                    reviewed = Reviewed(_identity(process), identities, _identity(root) if full else None)
+                    reviewed = Reviewed(process_utils.identity(process), identities, process_utils.identity(root) if full else None)
                     listed: tuple[ProcessInfo, ...] = ()
                     if full:
                         known = {member.pid for member in terminal.tracker.live_processes()[0]} if tracked is not None else set()
@@ -363,26 +364,10 @@ class ServerController:
         return pending if snapshot.state is pending else None
 
 
-def _identity(process: psutil.Process) -> ProcessIdentity:
-    """:raises psutil.Error: The process is gone or cannot be read."""
-    return process.pid, process_utils.start_token(process)
-
-
 def _alive(identity: ProcessIdentity) -> bool:
     """Whether the process is still there and has not exited, as the tracker judges its members."""
     try:
         process = psutil.Process(identity[0])
-        return _identity(process) == identity and process_utils.is_alive(process)
+        return process_utils.identity(process) == identity and process_utils.is_alive(process)
     except psutil.Error:
         return False
-
-
-def _identities(processes: list[psutil.Process]) -> frozenset[ProcessIdentity]:
-    """Return the identities of ``processes``, leaving out those that have exited or cannot be read."""
-    found = set()
-    for process in processes:
-        try:
-            found.add(_identity(process))
-        except psutil.Error:
-            pass
-    return frozenset(found)

@@ -2,7 +2,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Callable, Collection, Iterator, Optional
+from typing import Callable, Collection, Iterable, Iterator, Optional
 
 import psutil
 
@@ -17,6 +17,8 @@ _OPTIONS_WITH_VALUE = frozenset({"-X", "-W", "--check-hash-based-pycs"})
 _SHELLS = frozenset({"screen", "sh", "bash", "dash", "zsh", "ksh", "ash", "fish", "cmd.exe", "conhost.exe", "powershell.exe", "pwsh", "pwsh.exe"})
 
 _boot_id: Optional[str] = None
+
+ProcessIdentity = tuple[int, str]
 
 
 def start_token(process: psutil.Process) -> str:
@@ -41,6 +43,21 @@ def start_token(process: psutil.Process) -> str:
         # The name in parentheses may contain spaces; the start time is the 20th field after it.
         return f"{_boot_id}:{stat[stat.rindex(')') + 2:].split()[19]}"
     return repr(process.create_time())
+
+
+def identity(process: psutil.Process) -> ProcessIdentity:
+    return process.pid, start_token(process)
+
+
+def identities(processes: Iterable[psutil.Process]) -> frozenset[ProcessIdentity]:
+    """Skip processes that exited or cannot be read."""
+    found = set()
+    for process in processes:
+        try:
+            found.add(identity(process))
+        except psutil.Error:
+            pass
+    return frozenset(found)
 
 
 def is_alive(process: psutil.Process) -> bool:
