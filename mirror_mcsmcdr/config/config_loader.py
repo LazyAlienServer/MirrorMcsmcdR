@@ -21,8 +21,7 @@ class MultiConfigLoader:
     DEFAULT_LANGUAGE = 'en_us'
 
     def __init__(self, server: PluginServerInterface) -> None:
-        self.user_config: Optional[dict[str, dict]] = None
-        self.parent_config: Optional[MirrorConfig] = None
+        self._loaded: Optional[tuple[MirrorConfig, dict[str, dict]]] = None
         self.server = server
         data_folder = Path(server.get_data_folder())
         self.config_path = data_folder / self.CONFIG_FILE_NAME
@@ -64,13 +63,11 @@ class MultiConfigLoader:
             needs_save = True
             if source_path is not None:
                 self.server.logger.info(self._rtr("merged"))
-        self.parent_config = parent_config
-        self.user_config = user_config
+        self._loaded = parent_config, user_config
 
         annotated_first = deepcopy(template[template_prefix])
         self._apply_values(annotated_first, parent_config.serialize())
-        first_data_defined = bool(user_config) and first_prefix in user_config
-        needs_save = needs_save or source_path is None or source_path != self.config_path or (first_data_defined and first_data != annotated_first) or bool(unknown)
+        needs_save = needs_save or source_path != self.config_path or first_data != annotated_first or bool(unknown)
         if not needs_save:
             return
         export_config = deepcopy(template)
@@ -88,28 +85,24 @@ class MultiConfigLoader:
         export_config.ca.end = template.ca.end
         self._save(yaml, export_config)
 
-    def get_all_prefix(self) -> list[str]:
-        """
-        Return the command prefixes of all mirrors.
-
-        :raises RuntimeError: load() has not been called.
-        """
-        if not self.user_config:
+    def _config(self) -> tuple[MirrorConfig, dict[str, dict]]:
+        if self._loaded is None:
             raise RuntimeError("Config not loaded. Call load() first.")
-        return list(self.user_config.keys())
+        return self._loaded
+
+    def get_all_prefix(self) -> list[str]:
+        _, entries = self._config()
+        return list(entries)
 
     def get_mirror_config(self, command_prefix: str) -> MirrorConfig:
         """
         Return the config of the mirror at ``command_prefix``; values it does not set come from the first mirror's config.
 
-        :raises RuntimeError: load() has not been called, or ``command_prefix`` is unknown.
+        :raises KeyError: The prefix is not in the loaded config.
         """
-        if not isinstance(self.parent_config, MirrorConfig) or not self.user_config:
-            raise RuntimeError("Config not loaded. Call load() first.")
-        if command_prefix not in self.user_config:
-            raise RuntimeError("Command prefix not found in user config.")
+        parent, entries = self._config()
         # Merge plain data: a deserialized entry would bring its defaults and override the parent with them.
-        return MirrorConfig.deserialize(self._inherit(self.parent_config.serialize(), self.user_config[command_prefix]))
+        return MirrorConfig.deserialize(self._inherit(parent.serialize(), entries[command_prefix]))
 
     def _rtr(self, key: str, **kwargs: Any) -> RTextBase:
         # Not text_utils.rtr: that import would be circular through the server package.
