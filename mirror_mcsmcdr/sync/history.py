@@ -125,7 +125,7 @@ class SyncHistory:
         :param max_count: How many records to keep; -1 keeps all, 0 keeps none.
         :raises ValueError: ``max_count`` is not -1 or a non-negative integer.
         """
-        if type(max_count) is not int or max_count < -1:
+        if max_count < -1:
             raise ValueError("max_history_count must be -1 or a non-negative integer")
         self.path = path
         self.max_count = max_count
