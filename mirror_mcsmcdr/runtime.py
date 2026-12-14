@@ -86,7 +86,7 @@ class MirrorRuntime:
         Build everything derived from ``config``.
 
         :param data_path: The directory for this manager's data, such as the sync history.
-        :raises ValueError: ``root_path`` is empty, or a sync pattern is invalid.
+        :raises ValueError: A required path, sync setting or history limit is invalid.
         """
         if not config.root_path:
             raise ValueError("root_path must not be empty")

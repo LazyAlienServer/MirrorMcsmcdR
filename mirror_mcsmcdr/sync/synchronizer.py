@@ -70,7 +70,9 @@ class ClassicWorldSynchronizer:
     """Copies the selected world and extra paths from a source directory into target directories."""
 
     def __init__(self, world: Sequence[str], extra_patterns: Sequence[str], missing: MissingConfig, concurrency: int, ignore_patterns: Sequence[str], retain_patterns: Sequence[str]) -> None:
-        """:raises ValueError: A pattern is not valid."""
+        """:raises ValueError: A pattern is invalid or concurrency is not positive."""
+        if concurrency <= 0:
+            raise ValueError("sync.concurrency must be positive")
         self.selector = Selector(world, extra_patterns)
         self.paths = PathPatterns(ignore_patterns, retain_patterns)
         self.missing = missing
