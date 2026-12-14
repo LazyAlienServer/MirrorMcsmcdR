@@ -36,20 +36,11 @@ class Page(Generic[T]):
         )
         self.command = command
 
-    def set_page_index(self, context: CommandContext) -> bool:
-        """
-        Select the page given as the ``page`` argument; without one, stay on the first page.
-
-        :return: Whether a page with items is selected.
-        """
+    def set_page_index(self, context: CommandContext) -> None:
         if "page" not in context.keys():
-            return self.total_pages > 0
+            return
         page: int = context["page"]
-        if page < 1 or page > self.total_pages:
-            self.current_page = PageValidationError.OUT_OF_INDEX
-            return False
-        self.current_page = page
-        return True
+        self.current_page = page if 1 <= page <= self.total_pages else PageValidationError.OUT_OF_INDEX
 
     def get_items_on_page(self) -> list[T]:
         if isinstance(self.current_page, PageValidationError):
