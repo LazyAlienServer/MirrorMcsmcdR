@@ -72,20 +72,12 @@ class SaveWorldWaiter:
         self._pattern: Optional[Pattern[str]] = None
         self._saved = Event()
 
-    def begin(self, pattern: Pattern[str]) -> None:
-        """Start watching the server output; call before sending the save command."""
+    @contextmanager
+    def watch(self, pattern: Pattern[str]) -> Iterator[Event]:
         self._saved.clear()
         self._pattern = pattern
-
-    def wait(self, timeout: float) -> bool:
-        """
-        Wait for the save message, then stop watching.
-
-        :param timeout: Seconds to wait.
-        :return: Whether the message arrived in time.
-        """
         try:
-            return self._saved.wait(timeout)
+            yield self._saved
         finally:
             self._pattern = None
 
@@ -379,8 +371,10 @@ class SyncWorkflow:
         """Save the source world and wait, up to the configured time, for the server to report it saved."""
         if config.turn_off_auto_save:
             self._server.execute(config.commands.auto_save_off)
-        self._save_waiter.begin(saved_pattern)
-        self._server.execute(config.commands.save_all_worlds)
-        self._save_waiter.wait(config.save_world_max_wait_sec)
-        if config.turn_off_auto_save:
-            self._server.execute(config.commands.auto_save_on)
+        try:
+            with self._save_waiter.watch(saved_pattern) as saved:
+                self._server.execute(config.commands.save_all_worlds)
+                saved.wait(config.save_world_max_wait_sec)
+        finally:
+            if config.turn_off_auto_save:
+                self._server.execute(config.commands.auto_save_on)
