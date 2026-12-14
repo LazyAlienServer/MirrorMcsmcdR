@@ -48,9 +48,13 @@ def backup_error_console_lines(tr: Translator, error: BackupError) -> list[RText
 
 def format_duration(seconds: float) -> str:
     """Format as ``SS.ss`` below one minute, otherwise as ``[HH:]MM:SS``."""
-    m, s = divmod(seconds, 60)
-    h, m = divmod(m, 60)
-    return ("%02d:" % h if h else "") + ("%02d:" % m if m else "") + ("%02d" % s if m or h else ("%.02f" % s).zfill(5))
+    if seconds < 60:
+        return f"{seconds:05.2f}"
+    minutes, seconds_left = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{seconds_left:02d}"
+    return f"{minutes:02d}:{seconds_left:02d}"
 
 
 def _shown_reason(error: Exception) -> str:
@@ -328,7 +332,7 @@ class SyncWorkflow:
             extra path changed its type, or a target to create appeared.
         """
         self._server.broadcast(self._tr("command.sync.success"))
-        started = time.time()
+        started = time.monotonic()
         sync_config = runtime.config.command.action.sync
         self._save_world(sync_config.save_world, runtime.save_world_regex)
         # The backup and the save took a while; a mirror started meanwhile holds newer data than the backup.
@@ -351,7 +355,7 @@ class SyncWorkflow:
             raise refusal from e
         except PathsClash as e:
             raise self._refuse_clash(e.pairs) from e
-        duration = format_duration(time.time() - started)
+        duration = format_duration(time.monotonic() - started)
         stats = replace(stats, skipped=len(plan.skipped))
 
         if stats.changed:
