@@ -153,7 +153,7 @@ class SubprocessProxy(TerminalProxy):
                 line = self._without_prompt(line.rstrip("\r\n"))
                 if line is None:
                     continue
-                if server is not None and self.console_log_enabled or self.console_log_limit is not None:
+                if self.console_log_enabled or self.console_log_limit is not None:
                     if self.console_log_limit is None or self._output_count < self.console_log_limit:
                         self._output_count += 1
                         server.logger.info(self._format_log_line(line))
@@ -164,7 +164,7 @@ class SubprocessProxy(TerminalProxy):
         finally:
             limit = self.console_log_limit
             self.reset_log_limit()
-            if limit is not None and server is not None:
+            if limit is not None:
                 server.logger.info(server.rtr("mirror_mcsmcdr.command.log.reset_on_stop"))
 
     def _without_prompt(self, line: str) -> Optional[str]:
