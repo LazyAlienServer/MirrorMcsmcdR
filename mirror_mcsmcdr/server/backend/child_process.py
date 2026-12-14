@@ -51,9 +51,6 @@ class SubprocessProxy(TerminalProxy):
         self._output_count = 0
         self._after_prompt = False
 
-        if not os.path.isdir(self.path):
-            return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
-
         self.process = subprocess.Popen(
             self.command,
             cwd=self.path,

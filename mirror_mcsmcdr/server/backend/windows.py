@@ -1,4 +1,3 @@
-import os
 import subprocess
 from typing import Optional
 
@@ -38,8 +37,6 @@ class WindowsProxy(TerminalProxy):
         return (root, Adoption("windows", owned=True)) if root.pid != process.pid else None
 
     def _launch(self, result: ActionResult) -> ActionResult:
-        if not os.path.exists(self.path):
-            return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
         # One string: with a list, the launch command's quotes would be escaped and cmd.exe would pass the escapes on.
         # /S makes cmd.exe strip only the outer pair of quotes.
         process = subprocess.Popen(f'cmd.exe /S /C "title {self.terminal_name}&&{self.command}"', cwd=self.path, creationflags=subprocess.CREATE_NEW_CONSOLE)

@@ -1,4 +1,3 @@
-import os
 from dataclasses import replace
 from typing import Optional
 
@@ -95,8 +94,6 @@ class LinuxProxy(TerminalProxy):
         return view.root_alive and bool(view.console)
 
     def _launch(self, result: ActionResult) -> ActionResult:
-        if not os.path.exists(self.path):
-            return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
         screen = Screen(self.terminal_name, self.path)
         try:
             screen.create(self.command)

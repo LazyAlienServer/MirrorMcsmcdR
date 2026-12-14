@@ -1,3 +1,4 @@
+import os
 import re
 import time
 from abc import ABC, abstractmethod
@@ -143,6 +144,8 @@ class TerminalProxy(ServerBackend, ABC):
         errors = self.close_terminal()
         if errors:
             raise errors[0]
+        if not os.path.isdir(self.path):
+            return result.reject(ActionResult.Outcome.PATH_NOT_FOUND)
         return self._launch(result)
 
     def _stop(self, result: ActionResult) -> ActionResult:
