@@ -144,8 +144,9 @@ class MirrorManager:
 
         server.logger.info(rtr("manager.load", prefix=command_prefix))
         self._register_commands(reload_method)
-        if self._apply_config(config) and self._runtime is not None:
-            self._recover_on_load(self._runtime)
+        runtime = self._apply_config(config)
+        if runtime is not None:
+            self._recover_on_load(runtime)
 
     def _register_commands(self, reload_method: Callable[[str], bool]) -> None:
         command_prefix = self.command_prefix
@@ -186,11 +187,11 @@ class MirrorManager:
         server_type = rtr(f"command.recover.server_type.{self._server_type}", title=False)
         return rtr(key, title, prefix=self.command_prefix, server_name=self.server_name, server_type=server_type, **kwargs)
 
-    def _apply_config(self, config: MirrorConfig) -> bool:
+    def _apply_config(self, config: MirrorConfig) -> Optional[MirrorRuntime]:
         """
         Build a runtime from ``config`` and make it current.
 
-        :return: Whether it was built. On failure the previous state is left untouched.
+        :return: The new runtime, or None on failure with the previous state left untouched.
         """
         try:
             data_path = Path(self.server.get_data_folder()) / self.command_prefix
@@ -199,7 +200,7 @@ class MirrorManager:
             if self.server.is_server_startup():
                 self.server.say(self.rtr("manager.reload.fail"))
             self.server.logger.error(e, exc_info=e)
-            return False
+            return None
         self.server_name = config.display.server_name
         self._server_type = "mcdr" if config.is_mcdr else "server"
         self._runtime = runtime
@@ -221,7 +222,7 @@ class MirrorManager:
             self.server.logger.info(self.rtr("manager.reload.terminal_unused", title=False))
         if runtime.backup is not None:
             self._diagnose_backup(runtime, runtime.backup)
-        return True
+        return runtime
 
     @new_thread(f"{TITLE}-backup")
     def _diagnose_backup(self, runtime: MirrorRuntime, backup: MirrorBackup) -> None:
@@ -273,7 +274,7 @@ class MirrorManager:
             if settling is not None:
                 self.server.broadcast(self.rtr(f"manager.reload.fail.{settling.value}"))
                 return False
-            if not self._apply_config(config):
+            if self._apply_config(config) is None:
                 return False
             # The new runtime's proxy cannot reach the process the previous one started.
             if previous is not None and previous.subprocess_terminal is not None:
