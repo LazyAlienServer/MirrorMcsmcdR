@@ -1,5 +1,7 @@
 import json
 import os
+import secrets
+import time
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
 from pathlib import Path
@@ -170,5 +172,17 @@ class SyncHistory:
                 history = None
         if isinstance(history, list):
             return history
-        os.replace(self.path, self.path.with_suffix(".json.broken"))
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        while True:
+            broken = self.path.with_name(f"{self.path.name}.{stamp}-{secrets.token_hex(3)}.broken")
+            try:
+                broken.touch(exist_ok=False)
+                break
+            except FileExistsError:
+                continue
+        try:
+            os.replace(self.path, broken)
+        except OSError:
+            broken.unlink(missing_ok=True)
+            raise
         return []
