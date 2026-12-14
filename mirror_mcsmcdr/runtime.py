@@ -86,12 +86,14 @@ class MirrorRuntime:
         Build everything derived from ``config``.
 
         :param data_path: The directory for this manager's data, such as the sync history.
-        :raises ValueError: A required path, sync setting or history limit is invalid.
+        :raises ValueError: A required path, sync setting, polling interval or history limit is invalid.
         """
         if not config.root_path:
             raise ValueError("root_path must not be empty")
         sync = config.sync
         action = config.command.action
+        if action.check_status_interval <= 0:
+            raise ValueError("command.action.check_status_interval must be positive")
         world_sync = ClassicWorldSynchronizer(
             sync.world,
             sync.extra_patterns,
