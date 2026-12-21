@@ -571,21 +571,30 @@ class MirrorManager:
     def start(self, source: CommandSource, context: CommandContext) -> None:
         self._run_command("start", source, lambda runtime: self._manual_start(runtime, source), checked=Action.START)
 
-    def _manual_start(self, checked: MirrorRuntime, source: CommandSource) -> None:
-        # Hold, not just check, so a sync cannot stop the mirror between the check and the launch.
+    @contextmanager
+    def _held_runtime(
+        self, checked: MirrorRuntime, source: CommandSource, command: str, busy_reply: Callable[[], RTextBase],
+    ) -> Iterator[Optional[MirrorRuntime]]:
+        """Resolve the runtime under the hold so a reload cannot replace it during the command."""
         with self._sync_workflow.hold() as held:
             if not held:
-                prompt = self.rtr("command.start.fail.syncing", title=False)
-                source.reply(self.rtr("command._execute.fail", prompt=prompt))
+                source.reply(busy_reply())
+                yield None
                 return
             runtime = self._active_runtime()
             if runtime is None:
                 source.reply(self.rtr("manager.unavailable"))
-                return
-            # A reload happened since the check; the new config decides.
-            if runtime is not checked and not self._check_permission(runtime, source, "start"):
-                return
-            self._start(runtime, source)
+            elif runtime is not checked and not self._check_permission(runtime, source, command):
+                runtime = None
+            yield runtime
+
+    def _manual_start(self, checked: MirrorRuntime, source: CommandSource) -> None:
+        def busy_reply() -> RTextBase:
+            return self.rtr("command._execute.fail", prompt=self.rtr("command.start.fail.syncing", title=False))
+
+        with self._held_runtime(checked, source, "start", busy_reply) as runtime:
+            if runtime is not None:
+                self._start(runtime, source)
 
     def _start(self, runtime: MirrorRuntime, source: CommandSource) -> bool:
         """
@@ -751,17 +760,12 @@ class MirrorManager:
 
     @new_thread(f"{TITLE}-recover")
     def _recover(self, checked: MirrorRuntime, source: CommandSource, pid: Optional[int], shown: Optional[Reviewed], full: bool) -> None:
+        def busy_reply() -> RTextBase:
+            return self.rtr("command._execute.fail", prompt=self.rtr("command.recover.fail.syncing", title=False))
+
         # A sync must not see the mirror change hands between its stop and restart.
-        with self._sync_workflow.hold() as held:
-            if not held:
-                prompt = self.rtr("command.recover.fail.syncing", title=False)
-                source.reply(self.rtr("command._execute.fail", prompt=prompt))
-                return
-            runtime = self._active_runtime()
+        with self._held_runtime(checked, source, "recover", busy_reply) as runtime:
             if runtime is None:
-                source.reply(self.rtr("manager.unavailable"))
-                return
-            if runtime is not checked and not self._check_permission(runtime, source, "recover"):
                 return
             with self._report_api_error(source):
                 with self._lifecycle_lock:
@@ -904,19 +908,12 @@ class MirrorManager:
             nonlocal server_stopped
             server_stopped = True
 
-        with self._report_api_error(source), self._sync_workflow.hold() as held:
-            if not held:
-                source.reply(self.rtr("command.sync.fail.task_exist"))
+        with self._report_api_error(source), self._held_runtime(
+            checked, source, "sync", lambda: self.rtr("command.sync.fail.task_exist"),
+        ) as runtime:
+            if runtime is None:
                 return
             try:
-                # Resolved under the hold, so it cannot be replaced before the sync is done.
-                runtime = self._active_runtime()
-                if runtime is None:
-                    source.reply(self.rtr("manager.unavailable"))
-                    return
-                # A reload happened since the check; the new config decides.
-                if runtime is not checked and not self._check_permission(runtime, source, "sync"):
-                    return
                 self._sync_workflow.run(runtime, source, operator_name(source), on_server_stopped)
             finally:
                 # Still under the hold, so the restart is not left to a runtime being replaced.
