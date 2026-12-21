@@ -421,7 +421,7 @@ class MirrorManager:
             if superseded():
                 return
             if not isinstance(e, (MCSManagerProxyError, ScreenError)):
-                self.server.logger.warning(_check_detail(e))
+                self.server.logger.warning(rtr("mcsm.error.request_detail", title=False, e=_check_detail(e)))
             self._tell_error(source, e)
         except Exception:
             source.reply(rtr("error.unknown"))

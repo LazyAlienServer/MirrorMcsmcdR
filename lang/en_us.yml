@@ -355,6 +355,7 @@ mirror_mcsmcdr:
       request: "§cMCSM request error, please report this problem to operators: §4{e}§c. See the console for details"
       unreachable: "§cCannot connect to the MCSM panel, please report this problem to operators. See the console for details"
       detail: "MCSM panel replied [§b{code}§f]: §4{detail}"
+      request_detail: "MCSM request failed: §4{e}"
       "400": "[400] Bad Request, please open an issue on GitHub"
       "403": "[403] Forbidden, please report this problem to operators"
       "500": "[500] Internal Server Error"
