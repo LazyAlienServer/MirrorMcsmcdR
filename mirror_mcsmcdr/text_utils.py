@@ -53,8 +53,8 @@ def _carry_colors(text: RTextBase, embedded: list[RTextBase]) -> RTextBase:
     parts: list[RTextBase] = []
     color: Optional[str] = None
     for child in text.children:
-        prefix = "§" + color if color else ""
         legacy = child.to_legacy_text()
+        prefix = "§" + color if color and not _LEGACY_COLOR.match(legacy) else ""
         if any(child is value for value in embedded):
             parts.append(RTextList(child).set_color(_COLORS[color]) if color else child)
         else:
