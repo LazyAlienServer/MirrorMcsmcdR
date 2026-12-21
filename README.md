@@ -1,6 +1,10 @@
 # MirrorMcsmcdR
 
-[![MCDR](https://img.shields.io/badge/MCDR-%E2%89%A52.16.0-blue)](https://github.com/Fallen-Breath/MCDReforged) [![许可证](https://img.shields.io/github/license/LazyAlienServer/MirrorMcsmcdR)](./LICENSE) [![下载量](https://img.shields.io/github/downloads/LazyAlienServer/MirrorMcsmcdR/total)](https://github.com/LazyAlienServer/MirrorMcsmcdR/releases)
+[![Release](https://img.shields.io/github/v/release/LazyAlienServer/MirrorMcsmcdR?style=flat-square)](https://github.com/LazyAlienServer/MirrorMcsmcdR/releases)
+[![Downloads](https://img.shields.io/github/downloads/LazyAlienServer/MirrorMcsmcdR/total?style=flat-square)](https://github.com/LazyAlienServer/MirrorMcsmcdR/releases)
+[![License](https://img.shields.io/github/license/LazyAlienServer/MirrorMcsmcdR?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-%3E%3D3.10-3776AB?style=flat-square)](https://www.python.org/)
+[![MCDReforged](https://img.shields.io/badge/MCDReforged-%3E%3D2.16.0-blue?style=flat-square)](https://github.com/MCDReforged/MCDReforged)
 
 中文 · [English](./README_en.md)
 
