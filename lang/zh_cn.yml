@@ -352,7 +352,7 @@ mirror_mcsmcdr:
   mcsm:
     disabled: §cMCSM-API 未启用
     error:
-      request: "§cMCSM 请求错误，请报告管理员：§4{e}§c。详情见控制台"
+      request: "§cMCSM 请求错误：§4{e}§c，请报告管理员。详情见控制台"
       unreachable: "§c无法连接到 MCSM 面板，请报告管理员。详情见控制台"
       detail: "MCSM 面板返回 [§b{code}§f]：§4{detail}"
       request_detail: "MCSM 请求失败：§4{e}"
