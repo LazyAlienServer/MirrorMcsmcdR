@@ -23,7 +23,7 @@ mirror_mcsmcdr:
     load: "§b{prefix} §a已加载"
     reload:
       success: §a配置文件重载成功§7（{prefix}）
-      check_failed: "无法判断 §b{server_name} §f是否正在启动或停止，仍将重载配置：§4{e}"
+      check_failed: "§e无法判断 §b{server_name} §e是否正在启动或停止，仍将重载配置：§4{e}"
       fail: §c无效的配置文件§7（{prefix}）§c，请查看控制台并处理报错
       fail.proxy: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c缺少有效值 §4'{keys}'
       fail.screen_missing: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c不可用：找不到 §7screen§c，服务器未安装 screen，或启动 MCDR 时的 PATH 中没有它。详情见控制台
@@ -354,8 +354,8 @@ mirror_mcsmcdr:
     error:
       request: "§cMCSM 请求错误：§4{e}§c，请报告管理员。详情见控制台"
       unreachable: "§c无法连接到 MCSM 面板，请报告管理员。详情见控制台"
-      detail: "MCSM 面板返回 [§b{code}§f]：§4{detail}"
-      request_detail: "MCSM 请求失败：§4{e}"
+      detail: "§cMCSM 面板返回 [§b{code}§c]：§4{detail}"
+      request_detail: "§cMCSM 请求失败：§4{e}"
       "400": "[400] 请求参数错误，请尝试前往 GitHub 提交 issue 以解决"
       "403": "[403] 请求权限不足，请报告服务器管理员"
       "500": "[500] 未知的服务器内部错误"
