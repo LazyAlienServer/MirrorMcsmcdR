@@ -31,6 +31,12 @@ _MCSM_STATUS_KEYS = frozenset({400, 403, 500, 503})
 CommandAction = Callable[[MirrorRuntime], object]
 
 
+def _check_detail(error: Exception) -> str:
+    if isinstance(error, requests.RequestException):
+        return f"{type(error).__name__}: {error}"
+    return str(error)
+
+
 def operator_name(source: CommandSource) -> str:
     """The name a source confirms and syncs under: the player name, or "[console]" for any other source."""
     return source.player if isinstance(source, PlayerCommandSource) else CONSOLE_OPERATOR
@@ -275,7 +281,7 @@ class MirrorManager:
                 settling = previous.controller.settling() if previous is not None else None
             except _CHECK_ERRORS as error:
                 # An unreachable backend must not block reloading the config that would fix it.
-                self.server.logger.warning(self.rtr("manager.reload.check_failed", title=False, e=error))
+                self.server.logger.warning(self.rtr("manager.reload.check_failed", title=False, e=_check_detail(error)))
                 settling = None
             if settling is not None:
                 self.server.broadcast(self.rtr(f"manager.reload.fail.{settling.value}"))
@@ -413,14 +419,14 @@ class MirrorManager:
             yield
         except _CHECK_ERRORS as e:
             if not isinstance(e, (MCSManagerProxyError, ScreenError)):
-                self.server.logger.warning(f"{type(e).__name__}: {e}")
+                self.server.logger.warning(_check_detail(e))
             self._tell_error(source, e)
         except Exception:
             source.reply(rtr("error.unknown"))
             raise
 
     def _tell_error(self, source: CommandSource, error: Exception) -> None:
-        """Reply an MCSM, screen or request error to ``source``. Details that may name paths or the API key go to the console only."""
+        """Reply an MCSM, screen or request error to ``source`` without exposing console details."""
         if isinstance(error, MCSManagerProxyError):
             self.server.logger.warning(rtr("mcsm.error.detail", title=False, code=error.status_code, detail=error.detail))
             known = error.status_code in _MCSM_STATUS_KEYS
@@ -659,7 +665,7 @@ class MirrorManager:
                 return False
             if not first_errors:
                 first_errors.append(error)
-                self.server.logger.warning(self.rtr("error.check_failed", title=False, e=error))
+                self.server.logger.warning(self.rtr("error.check_failed", title=False, e=_check_detail(error)))
             return True
 
         with self._report_api_error(source):
@@ -679,7 +685,7 @@ class MirrorManager:
                     scanned = runtime.controller.status(scan=True)
                 except _CHECK_ERRORS as error:
                     # The wait already saw it stopped; the scan is only a second look.
-                    self.server.logger.warning(self.rtr("command.recover.auto.error", title=False, e=error))
+                    self.server.logger.warning(self.rtr("command.recover.auto.error", title=False, e=_check_detail(error)))
                     scanned = waited.snapshot
                 if not scanned.is_exactly(state):
                     waited = WaitResult(WaitEnd.GAVE_UP, scanned)
@@ -693,7 +699,7 @@ class MirrorManager:
             self.server.broadcast(self.rtr(missed_key, status=status))
             if waited.error is not None:
                 if waited.error is not first_errors[0]:
-                    self.server.logger.warning(self.rtr("error.check_failed_final", title=False, e=waited.error))
+                    self.server.logger.warning(self.rtr("error.check_failed_final", title=False, e=_check_detail(waited.error)))
                 self._tell_error(source, waited.error)
             for line in detail_lines(self.rtr, waited.snapshot):
                 source.reply(line)
