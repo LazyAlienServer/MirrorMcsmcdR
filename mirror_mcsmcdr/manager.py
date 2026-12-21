@@ -270,7 +270,12 @@ class MirrorManager:
                 return False
             previous = self._runtime
             # A new runtime would not know it has to wait for this start or stop.
-            settling = previous.controller.settling() if previous is not None else None
+            try:
+                settling = previous.controller.settling() if previous is not None else None
+            except _CHECK_ERRORS as error:
+                # An unreachable backend must not block reloading the config that would fix it.
+                self.server.logger.warning(self.rtr("manager.reload.check_failed", title=False, e=error))
+                settling = None
             if settling is not None:
                 self.server.broadcast(self.rtr(f"manager.reload.fail.{settling.value}"))
                 return False

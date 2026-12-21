@@ -23,6 +23,7 @@ mirror_mcsmcdr:
     load: "§b{prefix} §aloaded"
     reload:
       success: §aConfig file reloaded successfully§7 ({prefix})
+      check_failed: "Cannot check whether §b{server_name}§f is starting or stopping; reloading anyway: §4{e}"
       fail: §cInvalid config file §7({prefix})§c, please check the console and address the error
       fail.proxy: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis missing valid value(s) §4'{keys}'"
       fail.screen_missing: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis unavailable: §7screen§c is not found; it is not installed, or MCDR was started with a PATH without it. See the console for details"

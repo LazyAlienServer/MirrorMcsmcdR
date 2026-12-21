@@ -23,6 +23,7 @@ mirror_mcsmcdr:
     load: "§b{prefix} §a已加载"
     reload:
       success: §a配置文件重载成功§7（{prefix}）
+      check_failed: "无法判断 §b{server_name} §f是否正在启动或停止，仍将重载配置：§4{e}"
       fail: §c无效的配置文件§7（{prefix}）§c，请查看控制台并处理报错
       fail.proxy: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c缺少有效值 §4'{keys}'
       fail.screen_missing: §c配置文件§7（{prefix}）§c的接口 §4'{proxy}' §c不可用：找不到 §7screen§c，服务器未安装 screen，或启动 MCDR 时的 PATH 中没有它。详情见控制台

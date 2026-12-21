@@ -356,11 +356,7 @@ class ServerController:
         That is a start or stop issued through this controller, or one the panel reports carrying out, whoever asked for it.
         """
         intent = self._intent
-        try:
-            snapshot = self.status()
-        except Exception:
-            # An unreachable backend must not block reloading the config that would fix it.
-            return None
+        snapshot = self.status()
         if snapshot.evidence.panel_state is not None:
             # A panel may still report the mirror running right after a stop, which settles the intent before the panel catches up.
             return snapshot.state if snapshot.state in self._PENDING_STATES.values() else None
