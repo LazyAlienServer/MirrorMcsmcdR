@@ -18,13 +18,16 @@ class MCSManagerProxyError(Exception):
     """
 
     def __init__(self, req: Response) -> None:
-        error = json.loads(req.text)
-        if "error" in error.keys():
-            error = error["error"]
-        elif "data" in error.keys():
-            error = error["data"]
+        body = req.text
+        try:
+            error = json.loads(body)
+            if isinstance(error, dict):
+                error = error.get("error", error.get("data", error))
+            self.detail = str(error)
+        except (ValueError, RecursionError):
+            # A reverse proxy may return an entire HTML page instead of JSON.
+            self.detail = " ".join(body[:256].splitlines())
         self.status_code = req.status_code
-        self.detail = str(error)
         super().__init__(f"[{self.status_code}] {self.detail}")
 
 
