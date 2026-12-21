@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any, Callable, Iterator, Optional
 
+import requests
 from mcdreforged.api.all import CommandContext, CommandSource, Info, Literal, PlayerCommandSource, PluginServerInterface, RAction, RColor, RText, RTextBase, RTextList, SimpleCommandBuilder, new_thread, Integer, GreedyText
 
 from mirror_mcsmcdr.constants import TITLE
@@ -410,7 +411,9 @@ class MirrorManager:
         """Reply MCSM request and screen errors to ``source`` and swallow them; other exceptions propagate."""
         try:
             yield
-        except (MCSManagerProxyError, ScreenError) as e:
+        except _CHECK_ERRORS as e:
+            if not isinstance(e, (MCSManagerProxyError, ScreenError)):
+                self.server.logger.warning(f"{type(e).__name__}: {e}")
             self._tell_error(source, e)
         except Exception:
             source.reply(rtr("error.unknown"))
@@ -429,8 +432,10 @@ class MirrorManager:
             if isinstance(error, ScreenMissing):
                 self.server.logger.warning(rtr("screen.missing_detail", title=False, path=os.environ.get("PATH", "")))
             source.reply(rtr("screen.missing" if isinstance(error, ScreenMissing) else "screen.error"))
+        elif isinstance(error, (requests.ConnectionError, requests.Timeout)):
+            source.reply(rtr("mcsm.error.unreachable"))
         else:
-            source.reply(rtr("error.unknown"))
+            source.reply(rtr("mcsm.error.request", e=type(error).__name__))
 
     def _execute(
         self, runtime: MirrorRuntime, source: CommandSource, action: Action, listed: Optional[frozenset[ProcessIdentity]] = None, retry: bool = False,
