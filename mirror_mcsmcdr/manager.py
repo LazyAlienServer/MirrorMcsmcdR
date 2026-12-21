@@ -1,3 +1,4 @@
+import json
 import os
 from contextlib import contextmanager
 from dataclasses import replace
@@ -23,7 +24,6 @@ from mirror_mcsmcdr.command_utils.confirmation_utils import ConfirmationTask, Co
 PAGE_SIZE = 5
 CONSOLE_OPERATOR = "[console]"
 _CONFIRM_PROMPTS = frozenset({"start", "stop", "kill", "forcekill", "sync", "recover"})
-# Transient: start/stop waits keep polling through them.
 _CHECK_ERRORS: tuple[type[Exception], ...] = (*REQUEST_ERRORS, ScreenError)
 # Panel status codes with a message of their own under mcsm.error; others use mcsm.error.other.
 _MCSM_STATUS_KEYS = frozenset({400, 403, 500, 503})
@@ -413,11 +413,13 @@ class MirrorManager:
         return False
 
     @contextmanager
-    def _report_api_error(self, source: CommandSource) -> Iterator[None]:
+    def _report_api_error(self, source: CommandSource, superseded: Callable[[], bool] = lambda: False) -> Iterator[None]:
         """Reply MCSM request and screen errors to ``source`` and swallow them; other exceptions propagate."""
         try:
             yield
         except _CHECK_ERRORS as e:
+            if superseded():
+                return
             if not isinstance(e, (MCSManagerProxyError, ScreenError)):
                 self.server.logger.warning(_check_detail(e))
             self._tell_error(source, e)
@@ -649,7 +651,7 @@ class MirrorManager:
         Only the sender gets the details of a miss. Nothing is reported if a newer action, the unload,
         or a reload or disable that retired ``runtime`` came first.
 
-        A check that fails with an MCSM, screen or request error does not end the wait, since the next check may succeed.
+        Only transient check errors allow the wait to continue.
         The console gets the first such error, and the sender gets the one still present at the timeout.
 
         :param failed: Whether a status will not change by waiting longer.
@@ -661,14 +663,20 @@ class MirrorManager:
         first_errors: list[Exception] = []
 
         def tolerate(error: Exception) -> bool:
-            if not isinstance(error, _CHECK_ERRORS):
+            if isinstance(error, MCSManagerProxyError):
+                transient = error.status_code == 429 or 500 <= error.status_code < 600
+            elif isinstance(error, ScreenError):
+                transient = not isinstance(error, ScreenMissing)
+            else:
+                transient = isinstance(error, (requests.ConnectionError, requests.Timeout, json.JSONDecodeError))
+            if not transient:
                 return False
             if not first_errors:
                 first_errors.append(error)
                 self.server.logger.warning(self.rtr("error.check_failed", title=False, e=_check_detail(error)))
             return True
 
-        with self._report_api_error(source):
+        with self._report_api_error(source, superseded):
             waited = runtime.controller.wait_until(
                 lambda snapshot: snapshot.is_exactly(state),
                 timeout=timeout,
