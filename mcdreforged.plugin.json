@@ -25,7 +25,6 @@
 	"requirements_file": "requirements.txt",
     "resources": [
         "LICENSE",
-        "lang",
-        "default_config"
+        "lang"
     ]
 }

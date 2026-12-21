@@ -16,7 +16,7 @@ class MultiConfigLoader:
 
     CONFIG_FILE_NAME = 'config.yml'
     LEGACY_CONFIG_FILE_NAME = 'config.json'
-    DEFAULT_CONFIG_DIR = 'default_config'
+    DEFAULT_CONFIG_DIR = 'mirror_mcsmcdr/config/templates'
     DEFAULT_LANGUAGE = 'en_us'
 
     def __init__(self, server: PluginServerInterface) -> None:
