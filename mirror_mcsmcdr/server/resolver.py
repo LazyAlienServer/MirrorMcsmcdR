@@ -65,7 +65,10 @@ class StatusResolver:
                 state, detail = ServerState.STOPPING, Detail.STOP_PENDING
             else:
                 state = ServerState.RUNNING
-            if evidence.mcdr_alive is False:
+            # While a start settles, a process not identified yet, such as one the shell's AutoRun starts, is no sign
+            # of a missing MCDR.
+            launching = intent is Action.START and not evidence.server_alive and not evidence.port_listening
+            if evidence.mcdr_alive is False and not launching:
                 anomaly = Anomaly.MCDR_MISSING
         else:
             # MCDR without a server: it is loading or unloading, or it was told to stop only the server.
