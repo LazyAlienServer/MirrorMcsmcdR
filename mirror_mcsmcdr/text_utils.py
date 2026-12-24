@@ -47,6 +47,9 @@ def _carry_colors(text: RTextBase, embedded: list[RTextBase]) -> RTextBase:
 
     A game client starts every part of a text component without the § codes of the part before, so an embedded
     text and what follows it would otherwise lose the color of the sentence around them.
+
+    An embedded text with a color of its own ends with ``§r``, so its color stops there instead of crossing into the
+    text after it, which then has no color carried.
     """
     if not isinstance(text, RTextList):
         return text

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import pytest
-from mcdreforged.api.all import RText, RTextBase, RTextList
+from mcdreforged.api.all import RColor, RText, RTextBase, RTextList
 from ruamel.yaml import YAML
 
 from mirror_mcsmcdr.constants import PLUGIN_ID
@@ -63,6 +63,8 @@ def colored_parts(fmt: str, **embedded: RTextBase) -> list[tuple[str, str]]:
     ("§cfoo {x} bar", {"x": RText("§aown")}, [("foo ", "c"), ("own", "ca"), (" bar", "a")]),
     # §r resets: nothing is carried afterwards.
     ("§cfoo §rbar {x} baz", {"x": RText("emb")}, [("foo bar ", "c"), ("emb", ""), (" baz", "")]),
+    # A colored embedded text ends with §r: its color does not cross into the text after it.
+    ("§cfoo {x} bar", {"x": RText("own", color=RColor.green)}, [("foo ", "c"), ("own", "ca"), (" bar", "")]),
 ])
 def test_carry_colors(fmt, embedded, expected):
     assert colored_parts(fmt, **embedded) == expected
