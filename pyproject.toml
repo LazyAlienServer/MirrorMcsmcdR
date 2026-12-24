@@ -1,0 +1,8 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+files = ["mirror_mcsmcdr"]
+ignore_missing_imports = true
+check_untyped_defs = true

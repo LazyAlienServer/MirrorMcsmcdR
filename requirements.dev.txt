@@ -1,0 +1,3 @@
+pytest
+mypy
+mcdreforged>=2.16
