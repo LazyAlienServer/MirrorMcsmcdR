@@ -27,7 +27,8 @@ TABLE = [
     ("panel_starting", dict(panel_state=S.STARTING, foreign_listeners=PROC), STOP, S.STARTING, None, D.PANEL),
     ("panel_stopping", dict(panel_state=S.STOPPING, **SRV), None, S.STOPPING, None, D.PANEL),
     ("panel_unknown", dict(panel_state=S.UNKNOWN), START, S.UNKNOWN, None, D.PANEL),
-    ("port_unobservable", {**SRV, "port_listening": None}, None, S.UNKNOWN, None, None),
+    # No backend observes anything.
+    ("nothing_observed", dict(), None, S.UNKNOWN, None, None),
     ("untracked_nothing_alive", dict(port_listening=False, untracked=PROC), None, S.UNKNOWN, None, D.UNTRACKED),
     ("untracked_wrapper_only", dict(TERM, untracked=PROC), START, S.UNKNOWN, None, D.UNTRACKED),
     ("untracked_port_open", dict(TERM, port_listening=True, untracked=PROC), None, S.UNKNOWN, None, D.UNTRACKED),
@@ -84,14 +85,11 @@ def test_resolve(evidence, intent, state, anomaly, detail):
     assert snapshot.evidence is evidence
 
 
-# UNKNOWN for an unobservable port has no detail although Detail says every non-plain status has one: see report.
-@pytest.mark.parametrize(
-    ("evidence", "intent", "state", "anomaly", "detail"), [case for case in CASES if case.id != "port_unobservable"],
-)
+@pytest.mark.parametrize(("evidence", "intent", "state", "anomaly", "detail"), CASES)
 def test_detail_explains_every_non_plain_status(evidence, intent, state, anomaly, detail):
     snapshot = StatusResolver.resolve(evidence, intent)
     plain = snapshot.state in (S.RUNNING, S.STOPPED) and not snapshot.anomalies
-    assert (snapshot.detail is None) == plain
+    assert (snapshot.detail is None) == (plain or evidence.empty)
     for anomaly in snapshot.anomalies:
         assert snapshot.detail is Detail(anomaly.value)
 

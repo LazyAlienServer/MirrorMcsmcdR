@@ -22,7 +22,11 @@ class Anomaly(Enum):
 
 
 class Detail(Enum):
-    """Why the status is what it is; every status except a plain running or stopped one has a detail."""
+    """
+    Why the status is what it is.
+
+    Every status has a detail except a plain running or stopped one, and an unknown one when nothing was observed.
+    """
 
     PANEL = "panel"
     FOREIGN_LISTENER = "foreign_listener"
