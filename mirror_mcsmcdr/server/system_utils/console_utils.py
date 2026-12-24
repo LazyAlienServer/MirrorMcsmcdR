@@ -94,7 +94,8 @@ def console_processes(pid: int) -> Optional[set[int]]:
 
 def _run_helper(*args: str) -> "Optional[subprocess.CompletedProcess[str]]":
     """Run the console helper script with ``args``; None if it does not exit within 10 seconds."""
-    assert sys.platform == "win32"
+    if sys.platform != "win32":
+        raise RuntimeError("The console helper runs only on Windows")
     try:
         return subprocess.run(
             [sys.executable, "-c", _TYPE_INTO_CONSOLE, *args],

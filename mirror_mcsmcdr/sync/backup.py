@@ -530,7 +530,9 @@ def _run(command: list[str], cwd: str, timeout: float) -> tuple[int, str]:
     :raises BackupFailed: The command could not be started or timed out.
     """
     environment = dict(os.environ, PYTHONIOENCODING="utf8")
-    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    creationflags = 0
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NO_WINDOW
     try:
         process = subprocess.Popen(
             command,
