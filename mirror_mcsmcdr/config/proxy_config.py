@@ -10,17 +10,10 @@ class MCSMConfig(Serializable):
 
 class TerminalConfig(Serializable):
     enable: bool = False
-    launch_path: str = "./Mirror"
     launch_command: str = "python -m mcdreforged"
     port: Optional[int] = None
     terminal_name: str = "Mirror"
-    regex_strict: bool = False
-    is_mcdr: bool = True
     proxy_type: Optional[Literal["windows", "linux", "subprocess"]] = None
     console_log: bool = False
-
-class RConConfig(Serializable):
-    enable: bool = False
-    address: Optional[str] = None
-    port: Optional[int] = None
-    password: Optional[str] = None
+    auto_recover: bool = True
+    java_name: str = r"^javaw?\d*(\.exe)?$"

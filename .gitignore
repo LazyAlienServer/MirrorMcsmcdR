@@ -17,7 +17,6 @@ __pycache__/
 mirror.pid
 
 # 测试
-tests/
 *.mcdr
 world/
 *.bat

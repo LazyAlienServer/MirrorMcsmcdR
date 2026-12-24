@@ -1,5 +1,5 @@
 from mcdreforged.api.all import Serializable
-from typing import Union, Literal
+from typing import Optional, Union, Literal
 
 PermissionRequirement = Union[int, Literal["console"]]
 
@@ -11,9 +11,9 @@ class CommandPermissionConfig(Serializable):
     sync: PermissionRequirement = 2
     history: PermissionRequirement = 0
     confirm: PermissionRequirement = 0
-    abort: PermissionRequirement = 0
     log: PermissionRequirement = "console"
-    execute: PermissionRequirement = "console"
+    input: PermissionRequirement = "console"
+    recover: PermissionRequirement = 3
 
     def requirement_of(self, command: str) -> PermissionRequirement:
         return getattr(self, command)
@@ -41,8 +41,7 @@ class SaveWorldConfig(Serializable):
 class SyncActionConfig(ActionConfig):
     ensure_server_closed: bool = True
     auto_server_restart: bool = False
-    check_status_interval: int = 5
-    max_attempt_times: int = 3
+    auto_mcdr_stop: bool = False
     save_world: SaveWorldConfig = SaveWorldConfig()
 
 class HistoryActionConfig(ActionConfig):
@@ -52,22 +51,20 @@ class ConfirmActionConfig(Serializable):
     timeout: int = 30
     cancel_anymsg: bool = True
 
-class AbortActionConfig(Serializable):
-    operator: str = "everyone"
-
 class CommandActionConfig(Serializable):
     status: ActionConfig = ActionConfig()
     start: StartActionConfig = StartActionConfig()
     stop: StopActionConfig = StopActionConfig(require_confirm=True)
+    check_status_interval: int = 3
     kill: ActionConfig = ActionConfig(require_confirm=True)
     sync: SyncActionConfig = SyncActionConfig(require_confirm=True)
     history: HistoryActionConfig = HistoryActionConfig()
     confirm: ConfirmActionConfig = ConfirmActionConfig()
-    abort: AbortActionConfig = AbortActionConfig()
 
     def requires_confirm(self, command: str) -> bool:
-        action: ActionConfig = getattr(self, command)
-        return action.require_confirm
+        # A command without an action config, such as recover, confirms by itself where needed.
+        action: Optional[ActionConfig] = getattr(self, command, None)
+        return action is not None and action.require_confirm
 
 class CommandConfig(Serializable):
     permission: CommandPermissionConfig = CommandPermissionConfig()

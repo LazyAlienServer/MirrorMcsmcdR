@@ -1,18 +1,31 @@
 from enum import Enum
-from typing import Any, List, Union
+from typing import TYPE_CHECKING, Generic, TypeVar, Union
 
 from mcdreforged.api.all import CommandContext, RAction, RTextList
 
 from mirror_mcsmcdr.text_utils import rtr
 
+if TYPE_CHECKING:
+    from mcdreforged.api.all import RTextBase
+
+T = TypeVar("T")
+
 
 class PageValidationError(Enum):
+    """Why no page is shown; the value is the translation key under ``page.``."""
+
     OUT_OF_INDEX = "page_outofindex"
     NO_DATA = "nodata"
 
 
-class Page:
-    def __init__(self, items: List[Any], page_size: int, command: str) -> None:
+class Page(Generic[T]):
+    """A list of items split into pages, with a clickable page bar."""
+
+    def __init__(self, items: list[T], page_size: int, command: str) -> None:
+        """
+        :param command: The command that shows a page when given its number.
+        :raises ValueError: ``page_size`` is not positive.
+        """
         if page_size <= 0:
             raise ValueError("page_size must be greater than 0")
         self.items = items
@@ -23,23 +36,20 @@ class Page:
         )
         self.command = command
 
-    def set_page_index(self, context: CommandContext) -> bool:
+    def set_page_index(self, context: CommandContext) -> None:
         if "page" not in context.keys():
-            return self.total_pages > 0
+            return
         page: int = context["page"]
-        if page < 1 or page > self.total_pages:
-            self.current_page = PageValidationError.OUT_OF_INDEX
-            return False
-        self.current_page = page
-        return True
+        self.current_page = page if 1 <= page <= self.total_pages else PageValidationError.OUT_OF_INDEX
 
-    def get_items_on_page(self) -> List[Any]:
+    def get_items_on_page(self) -> list[T]:
         if isinstance(self.current_page, PageValidationError):
             return []
         start = (self.current_page - 1) * self.page_size
         return self.items[start:start + self.page_size]
 
-    def get_rtext(self):
+    def get_rtext(self) -> "RTextBase":
+        """The page bar, or the reason no page is shown."""
         page = self.current_page
         if isinstance(page, PageValidationError):
             return rtr(f"page.{page.value}", title=False)
