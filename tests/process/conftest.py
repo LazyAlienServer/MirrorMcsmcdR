@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import psutil
 import pytest
 
 from mirror_mcsmcdr.server.system_utils.port_utils import PortListener
@@ -23,7 +24,7 @@ def wait_until() -> Callable:
 
 
 @pytest.fixture
-def spawn(tmp_path: Path, request: pytest.FixtureRequest) -> Callable:
+def spawn(tmp_path: Path, request: pytest.FixtureRequest, wait_until: Callable) -> Callable:
     def start(*args: str, cwd: Path = tmp_path, executable: str = sys.executable) -> subprocess.Popen:
         child = subprocess.Popen(
             [executable, *args], stdin=subprocess.PIPE, cwd=cwd,
@@ -39,6 +40,8 @@ def spawn(tmp_path: Path, request: pytest.FixtureRequest) -> Callable:
                 child.wait(timeout=5)
 
         request.addfinalizer(cleanup)
+        # On Linux, Popen returns shortly before the arguments of the new program can be read.
+        wait_until(lambda: bool(psutil.Process(child.pid).cmdline()))
         return child
 
     return start
