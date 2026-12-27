@@ -5,10 +5,23 @@ from mirror_mcsmcdr.config.mirror_config import MirrorConfig
 from mirror_mcsmcdr.constants import PLUGIN_ID, REPLY_TITLE
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import MarkedYAMLError, YAMLError
 from typing import Any, Optional, Union
 import hashlib
 import os
 import time
+
+
+class ConfigFileError(Exception):
+    """The plugin's config file is malformed."""
+
+    def __init__(self, path: Path, detail: str) -> None:
+        """
+        :param detail: What is wrong, with the line and column if they are known.
+        """
+        super().__init__(f"{path}: {detail}")
+        self.path = path
+        self.detail = detail
 
 
 class MultiConfigLoader:
@@ -30,7 +43,7 @@ class MultiConfigLoader:
         """
         Load all mirror configs, and rewrite the config file with the template's comments when it needs changes.
 
-        :raises ValueError: config.yml or a legacy config.json does not hold a mapping.
+        :raises ConfigFileError: config.yml is malformed, or it or a legacy config.json does not hold a mapping.
         """
         yaml = self._create_yaml()
         template = self._load_template(yaml)
@@ -173,7 +186,7 @@ class MultiConfigLoader:
         Read the user config from config.yml, or from a legacy config.json, which is then renamed to a backup.
 
         :return: The entries by command prefix, and the file they came from; None if there is no config file.
-        :raises ValueError: config.yml or a legacy config.json does not hold a mapping.
+        :raises ConfigFileError: config.yml is malformed, or it or a legacy config.json does not hold a mapping.
         """
         path = self.config_path
         if not path.is_file():
@@ -182,20 +195,23 @@ class MultiConfigLoader:
                 self.server.logger.warning(self._rtr("legacy_json"))
                 config = self.server.load_config_simple("config.json")
                 if not isinstance(config, dict):
-                    raise ValueError("Legacy config.json must contain a JSON object")
+                    raise ConfigFileError(path, "not a mapping of command prefixes")
                 os.rename(path, path.with_suffix('.json.bak'))
                 return config, path
             else:
                 return {}, None
 
         yaml = YAML(typ='safe')
-        with path.open('r', encoding='utf8') as file:
-            config = yaml.load(file)
+        try:
+            with path.open('r', encoding='utf8') as file:
+                config = yaml.load(file)
+        except (ValueError, YAMLError) as e:
+            raise ConfigFileError(path, _yaml_error_detail(e)) from e
         # A blank or comment-only file parses as None.
         if config is None:
             return {}, path
         if not isinstance(config, dict):
-            raise ValueError("config.yml must hold a mapping of command prefixes")
+            raise ConfigFileError(path, "not a mapping of command prefixes")
         return config, path
 
     @staticmethod
@@ -247,6 +263,17 @@ class MultiConfigLoader:
                     sequence.ca.items[len(sequence) - 1] = trailing
             else:
                 target[key] = value
+
+
+def _yaml_error_detail(error: Exception) -> str:
+    """Say what is wrong and where on one line; the parser's own text spans several and names the file again."""
+    if not isinstance(error, MarkedYAMLError) or error.problem_mark is None:
+        return " ".join(str(error).split())
+    detail = f"line {error.problem_mark.line + 1}, column {error.problem_mark.column + 1}: {error.problem}"
+    if error.context and error.context_mark is not None:
+        # An unclosed bracket or quote is noticed later than the line to fix.
+        detail += f" ({error.context}, line {error.context_mark.line + 1})"
+    return detail
 
 
 def _lf(content: bytes) -> str:

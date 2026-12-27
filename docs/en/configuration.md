@@ -20,6 +20,13 @@ The configuration file supports hot reloading and automatic completion. When a n
 
 `sync` and the pre-sync backup have many options; see [File synchronization](./sync.md) and [Pre-sync backup](./backup.md).
 
+## Malformed file
+
+When the configuration file is not valid YAML, the plugin leaves it unchanged and prints its path, the line and column of the error, and the reason in the console:
+
+- If this happens while the plugin loads, no command is registered. Fix the file, then run `!!MCDR plugin reload mirror_mcsmcdr` to reload the plugin.
+- If this happens on `!!mirror reload`, the plugin keeps using the previous configuration. Fix the file and run the command again.
+
 ## Unknown keys
 
 When the plugin loads its configuration, it removes the keys it does not know from the configuration file (including removed keys and misspelt ones). It lists each of them with its path and value in the console and tells the game once. Before that, the original file is backed up as `config.yml.<time>-<content hash>.bak` in the same folder.

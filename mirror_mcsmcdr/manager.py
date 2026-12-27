@@ -9,8 +9,8 @@ from typing import Any, Callable, Iterator, Optional
 import requests
 from mcdreforged.api.all import CommandContext, CommandSource, Info, Literal, PlayerCommandSource, PluginServerInterface, RAction, RColor, RText, RTextBase, RTextList, SimpleCommandBuilder, new_thread, Integer, GreedyText
 
-from mirror_mcsmcdr.constants import TITLE
-from mirror_mcsmcdr.config import MultiConfigLoader, MirrorConfig
+from mirror_mcsmcdr.constants import PLUGIN_ID, TITLE
+from mirror_mcsmcdr.config import ConfigFileError, MultiConfigLoader, MirrorConfig
 from mirror_mcsmcdr.mcdr_config import MCDRConfigError
 from mirror_mcsmcdr.runtime import MirrorRuntime, advanced_console_config, sync_source, sync_targets
 from mirror_mcsmcdr.sync.workflow import SyncWorkflow, backup_error_console_lines, describe_backup_error
@@ -65,8 +65,13 @@ class MultiMirrorManager:
     def __init__(self, server: PluginServerInterface) -> None:
         self.server = server
         self.loader = MultiConfigLoader(server)
-        self.loader.load()
         self.managers: dict[str, MirrorManager] = {}
+        try:
+            self.loader.load()
+        except ConfigFileError as e:
+            self._log_config_error(e)
+            server.broadcast(rtr("multi_manager.init.config_invalid", plugin_id=PLUGIN_ID))
+            return
 
         failed: list[str] = []
         for command_prefix in self.loader.get_all_prefix():
@@ -101,6 +106,10 @@ class MultiMirrorManager:
         try:
             self.loader.load()
             config = self.loader.get_mirror_config(prefix) if prefix in self.loader.get_all_prefix() else None
+        except ConfigFileError as e:
+            self._log_config_error(e)
+            self.server.broadcast(manager.rtr("manager.reload.fail"))
+            return False
         except Exception as e:
             self.server.logger.error(e, exc_info=e)
             self.server.broadcast(manager.rtr("manager.reload.fail"))
@@ -110,6 +119,10 @@ class MultiMirrorManager:
             manager.disable()
             return False
         return manager.reload_config(config)
+
+    def _log_config_error(self, error: ConfigFileError) -> None:
+        # The path is for the console only.
+        self.server.logger.error(rtr("config_loader.invalid", title=False, path=error.path, error=error.detail))
 
     def on_unload(self) -> None:
         for manager in self.managers.values():

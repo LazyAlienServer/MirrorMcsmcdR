@@ -8,7 +8,7 @@ from mcdreforged.api.all import RText
 from ruamel.yaml import YAML
 
 import mirror_mcsmcdr
-from mirror_mcsmcdr.config import MirrorConfig, MultiConfigLoader
+from mirror_mcsmcdr.config import ConfigFileError, MirrorConfig, MultiConfigLoader
 
 REPO_ROOT = Path(mirror_mcsmcdr.__file__).resolve().parent.parent
 HEADER = {
@@ -208,10 +208,28 @@ def test_later_prefixes_inherit_from_the_first(tmp_path: Path) -> None:
     assert saved["!!mirror3"] == {"terminal": {"port": 30002}}
 
 
-def test_non_mapping_config_raises_and_keeps_file(tmp_path: Path) -> None:
-    path = write_config(tmp_path, "- a\n- b\n")
+@pytest.mark.parametrize(("content", "position"), [
+    (b"- a\n- b\n", ""),
+    (b'"!!mirror":\n  terminal: {enable: true\n  sync: [\n', "line 3"),
+    (b'"!!mirror":\n\troot_path: ./A\n', "line 2"),
+    (b'"!!mirror":\n  is_mcdr: true\n  is_mcdr: false\n', "line 3"),
+    ('"!!mirror":\n  display:\n    server_name: 镜像服\n'.encode("gbk"), ""),
+], ids=["not_a_mapping", "unclosed_bracket", "tab", "duplicate_key", "not_utf8"])
+def test_malformed_config_is_reported_and_left_alone(tmp_path: Path, content: bytes, position: str) -> None:
+    write_config(tmp_path, '"!!mirror":\n  root_path: ./Previous\n')
     loader, _ = make_loader(tmp_path)
-    with pytest.raises(ValueError):
+    loader.load()
+    path = tmp_path / "config.yml"
+    path.write_bytes(content)
+
+    with pytest.raises(ConfigFileError) as caught:
         loader.load()
-    assert path.read_text(encoding="utf8") == "- a\n- b\n"
+
+    assert caught.value.path == path
+    assert position in caught.value.detail
+    # The console gets one line, without the path the message already names.
+    assert "\n" not in caught.value.detail and "config.yml" not in caught.value.detail
+    assert path.read_bytes() == content
     assert backups(tmp_path) == []
+    # A failed reload keeps the config in use.
+    assert loader.get_mirror_config("!!mirror").root_path == "./Previous"

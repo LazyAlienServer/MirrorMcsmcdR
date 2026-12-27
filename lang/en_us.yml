@@ -18,6 +18,7 @@ mirror_mcsmcdr:
       success: "§b{prefix} §aloaded successfully"
       fail: "{prefix} §cfailed to load"
       prefix_notfound: "§cConfig file for §b{prefix}§c is missing, instance has been disabled"
+      config_invalid: "§cThe config file is malformed. §fCheck it, then run §7!!MCDR plugin reload {plugin_id}"
 
   manager: 
     load: "§b{prefix} §aloaded"
@@ -380,6 +381,7 @@ mirror_mcsmcdr:
     unknown_key: "Config §b{prefix}§f: removed unknown key §7'{path}'§f (value: §7{value}§f)"
     backup: "Backed up the old config to §7{path}"
     unknown_removed: "§eRemoved §b{count} §eunknown config key(s), see the console"
+    invalid: "§cConfig file §7{path}§c is malformed: §4{error}"
   
   error.unknown: §cUnknown error, please check the console for details
   error.check_failed: "§eCannot check the status of §b{server_name}§e; waiting on until the timeout: §4{e}"

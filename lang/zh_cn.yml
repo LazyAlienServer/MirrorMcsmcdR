@@ -18,6 +18,7 @@ mirror_mcsmcdr:
       success: "§b{prefix} §a构建成功"
       fail: "{prefix} §c构建失败"
       prefix_notfound: "§b{prefix} §c配置文件缺失，实例已禁用"
+      config_invalid: "§c配置文件格式错误，§f请检查后执行 §7!!MCDR plugin reload {plugin_id} §f重新加载"
 
   manager: 
     load: "§b{prefix} §a已加载"
@@ -380,6 +381,7 @@ mirror_mcsmcdr:
     unknown_key: "配置项 §b{prefix}§f：已移除未知项 §7'{path}'§f（值：§7{value}§f）"
     backup: "旧配置文件已备份到 §7{path}"
     unknown_removed: "§e已从配置文件中移除 §b{count} §e个未知项，详见控制台"
+    invalid: "§c配置文件 §7{path} §c格式错误：§4{error}"
   
   error.unknown: §c未知错误，请前往终端查看错误信息
   error.check_failed: "§e查询 §b{server_name} §e的状态失败，继续等待到超时：§4{e}"

@@ -2,9 +2,10 @@ from mirror_mcsmcdr.config.command_config import CommandConfig, CommandPermissio
 from mirror_mcsmcdr.config.mirror_config import DisplayConfig, MirrorConfig
 from mirror_mcsmcdr.config.proxy_config import MCSMConfig, TerminalConfig
 from mirror_mcsmcdr.config.synchronize_config import SynchronizationConfig
-from mirror_mcsmcdr.config.config_loader import MultiConfigLoader
+from mirror_mcsmcdr.config.config_loader import ConfigFileError, MultiConfigLoader
 
 __all__ = [
+    'ConfigFileError',
     'MultiConfigLoader',
     'MirrorConfig',
     'MCSMConfig',
