@@ -149,7 +149,7 @@ terminal:
 - 新命令行终端的标题、新 screen 的名称，或 subprocess 代理日志输出使用的前缀。作为 screen 名称时不能超过 64 字节，也不能包含控制字符。
 
 **proxy_type** `str | null`
-- 终端代理类型，替代旧版的 `system` 配置项。可选值为 `linux`、`windows` 和 `subprocess`。设置为 `null` 时，插件根据当前操作系统自动选择 `linux` 或 `windows`。`subprocess` 会在 MCDR 进程内启动镜像服子进程，并支持通过 `!!mirror input` 发送指令。
+- 终端代理类型，替代旧版的 `system` 配置项。可选值为 `linux`、`windows` 和 `subprocess`。设置为 `null` 时，插件根据当前操作系统自动选择 `linux` 或 `windows`。`windows` 只能在 Windows 系统上使用，在其他系统上设置后终端代理不可用。`subprocess` 会在 MCDR 进程内启动镜像服子进程，并支持通过 `!!mirror input` 发送指令。
 
 > [!NOTE]
 > 使用 `subprocess` 代理启动镜像服 MCDR 实例时，请在镜像服 MCDR 的配置文件中将 `advanced_console` 设置为 `false`（MCDR 默认为 `true`）。插件加载、重载时发现镜像服 MCDR 开启了 `advanced_console`，会进行提示。

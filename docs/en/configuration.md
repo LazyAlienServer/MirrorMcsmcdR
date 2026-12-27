@@ -149,7 +149,7 @@ The `linux` proxy controls the mirror server through screen, the `windows` proxy
 - The title of the new command prompt, the name of the new screen, or the prefix used for subprocess proxy log output. As a screen name it must not exceed 64 bytes or contain control characters.
 
 **proxy_type** `str | null`
-- The terminal proxy type, replacing the legacy `system` option. Valid values are `linux`, `windows`, and `subprocess`. When set to `null`, the plugin selects `linux` or `windows` based on the current operating system. `subprocess` starts the mirror server as a child process inside MCDR and supports sending commands through `!!mirror input`.
+- The terminal proxy type, replacing the legacy `system` option. Valid values are `linux`, `windows`, and `subprocess`. When set to `null`, the plugin selects `linux` or `windows` based on the current operating system. `windows` works on Windows only; on another system it makes the terminal proxy unavailable. `subprocess` starts the mirror server as a child process inside MCDR and supports sending commands through `!!mirror input`.
 
 > [!NOTE]
 > When using the `subprocess` proxy to start another MCDR instance, set `advanced_console` to `false` in the mirror server MCDR's configuration file (MCDR defaults to `true`). The plugin warns on load and reload when the mirror MCDR has `advanced_console` turned on.

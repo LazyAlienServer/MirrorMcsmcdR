@@ -1,5 +1,6 @@
 import platform
 import re
+import sys
 from typing import Callable, Optional, Sequence
 
 from mcdreforged.api.all import Serializable
@@ -39,9 +40,14 @@ def _require(proxy: str, config: Serializable, keys: Sequence[str]) -> None:
 
 def _build_terminal(config: MirrorConfig, tracker: ProcessTracker) -> TerminalProxy:
     terminal_types: dict[str, Callable[[MirrorConfig, ProcessTracker], TerminalProxy]] = {"linux": LinuxProxy, "windows": WindowsProxy, "subprocess": SubprocessProxy}
-    terminal_type = terminal_types.get(config.terminal.proxy_type or platform.system().lower())
+    # The windows proxy needs a Windows build of Python, whatever name the system reports.
+    system = "windows" if sys.platform == "win32" else platform.system().lower()
+    proxy_type = config.terminal.proxy_type or system
+    terminal_type = terminal_types.get(proxy_type)
     if terminal_type is None:
         raise ProxySettingException("terminal", ["proxy_type"])
+    if proxy_type == "windows" and system != "windows":
+        raise ProxySettingException("terminal", [], reason="windows_only")
     _require("terminal", config.terminal, ["launch_command", "port"])
     try:
         return terminal_type(config, tracker)

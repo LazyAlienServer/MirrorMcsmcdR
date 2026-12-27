@@ -27,6 +27,7 @@ mirror_mcsmcdr:
       fail: §cInvalid config file §7({prefix})§c, please check the console and address the error
       fail.proxy: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis missing valid value(s) §4'{keys}'"
       fail.screen_missing: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis unavailable: §7screen§c is not found; it is not installed, or MCDR was started with a PATH without it. See the console for details"
+      fail.windows_only: "§cConfig §7({prefix})§c: interface §4'{proxy}' §cis unavailable: §7'proxy_type'§c is §4'windows'§c, which works on Windows only. §fLeave it blank to select one automatically, or set it to §7subprocess"
       fail.syncing: §cCannot reload config §7({prefix})§c while a synchronization is in progress
       fail.starting: §cCannot reload config §7({prefix})§c while §b{server_name}§c is starting. Wait for it, or run §7{prefix} kill§c first
       fail.stopping: §cCannot reload config §7({prefix})§c while §b{server_name}§c is stopping. Wait for it, or run §7{prefix} kill§c first
