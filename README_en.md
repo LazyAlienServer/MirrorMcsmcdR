@@ -19,8 +19,6 @@
     - Windows uses a new command prompt to control the mirror server
   - Start mirror servers as child processes inside MCDR through `subprocess`, controlled through standard input and output
   - Send commands through `!!mirror input <command>`
-  - Combine multiple control methods, for example:
-    - Start and stop through MCDR, then force-terminate through Linux when the mirror process fails
 - **Comprehensive control features**: manage multiple mirror servers, inspect status, start, stop, force-terminate, and synchronize
 - **Hash-based file synchronization**: synchronize only files that differ from the source server, improving speed and reducing disk I/O
 - **Pre-sync backup**: optionally back up the mirror world with the mirror's own PrimeBackup before every sync; without a successful backup, nothing is synced
