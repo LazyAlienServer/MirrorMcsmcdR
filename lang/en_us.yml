@@ -47,7 +47,7 @@ mirror_mcsmcdr:
 
     _execute:
       success: §b{server_name} §a{prompt}
-      fail: §cOperation failed / §b{server_name} §f{prompt}
+      fail: "§cOperation failed / §b{server_name}§7: §f{prompt}"
     
     help:
       info: "§7----- §e{TITLE} §bv{VERSION} §7-----§f"
